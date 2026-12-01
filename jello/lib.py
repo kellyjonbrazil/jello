@@ -608,59 +608,105 @@ class StreamingJsonInput:
                 self.current_iterator = None
 
 
+_NESTED_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
+                  ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _top_level_nodes(body):
+    """
+    Yields every node of the query that runs in the query's own scope: nested
+    functions, classes, lambdas and comprehensions are not descended into.
+    """
+    stack = list(body)
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, _NESTED_SCOPES):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _needs_function(body):
+    """True if the query uses return, yield or yield from outside a nested scope."""
+    return any(isinstance(node, (ast.Return, ast.Yield, ast.YieldFrom))
+               for node in _top_level_nodes(body))
+
+
+def _assigned_names(body):
+    """Names the query binds in its own scope (assignments, imports, defs, ...)."""
+    names = set()
+    for node in _top_level_nodes(body):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if alias.name != '*':
+                    names.add((alias.asname or alias.name).split('.')[0])
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names.add(node.name)
+        else:
+            # match statement captures (Python 3.10+)
+            for attr in ('name', 'rest'):
+                value = getattr(node, attr, None)
+                if isinstance(value, str) and type(node).__name__.startswith('Match'):
+                    names.add(value)
+    return sorted(names)
+
+
 def _compile_query(query):
     """
-    Compile the provided python code block into a function to transform json.
+    Compile the user's query.
 
-    Wrapping in a function allows the block to yield/yield from.
+    Returns (code, last_expression). A query without top-level return, yield or
+    yield from runs as before: `code` is exec'd in the scope and
+    `last_expression` (the final statement) is eval'd for the result.
 
-    The last statement, if an expression, will be converted into a return
-    statement.  If the function does not return a generator this value will be
-    used to serialize json.  If the function does return a generator, and so
-    this value will be the "value" of the StopIteration exception, the value
-    will later be discarded.
-
-    Returns the compiled AST with the function named "_jello_function".  Any
-    free variables must be supplied by placing in "globals" when calling exec.
-    Once execed the function may be retrieved from the exec'ed "globals" and
-    then called.
+    A query that uses them is wrapped in a function named "_jello_function"
+    (`last_expression` is None): exec `code` in the scope, then call the
+    function from the scope. The last statement, if an expression, is turned
+    into a return statement. If the function is a generator that value is the
+    StopIteration value and is discarded. The function declares every name
+    the query assigns as global, so the query sees the scope the same way an
+    unwrapped query does (e.g. `_ = _.foo` still works).
     """
-
-    obj = ast.parse(query)
+    obj = ast.parse(query, mode='exec')
     body = obj.body
     if len(body) < 1:
         raise ValueError('No query found.')
+
+    if not _needs_function(body):
+        last = ast.Expression(body.pop().value)    # assumes last node is an expression
+        return (compile(obj, '<string>', mode='exec'),
+                compile(last, '<string>', mode='eval'))
+
     last_statement = body[-1]
     if isinstance(last_statement, ast.Expr):
-        expression = last_statement.value
-        return_expr = ast.Return(
-            value=expression,
-            lineno=last_statement.lineno,
-            col_offset=last_statement.col_offset)
-        body[-1] = return_expr
+        body[-1] = ast.Return(value=last_statement.value)
+        ast.copy_location(body[-1], last_statement)
 
-    function_def = ast.FunctionDef(
-        name="_jello_function",
-        args=ast.arguments(
-            posonlyargs=[],
-            args=[],
-            kwonlyargs=[],
-            kw_defaults=[],
-            defaults=[]),
+    names = _assigned_names(body)
+    if names:
+        global_stmt = ast.Global(names=names)
+        ast.copy_location(global_stmt, body[0])
+        body.insert(0, global_stmt)
+
+    function_fields = dict(
+        name='_jello_function',
+        args=ast.arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[],
+                           kw_defaults=[], kwarg=None, defaults=[]),
         body=body,
         decorator_list=[],
         returns=None,
-        type_comment=None,
-        lineno=0,
-        col_offset=0
+        type_comment=None
     )
-    m = ast.Module(
-        body=(
-            [function_def]
-        ),
-        type_ignores=[]
-    )
-    return compile(source=m, filename="<string>", mode="exec")
+    if 'type_params' in ast.FunctionDef._fields:    # Python 3.12+
+        function_fields['type_params'] = []
+    function_def = ast.FunctionDef(**function_fields)
+    ast.copy_location(function_def, body[0])
+    module = ast.Module(body=[function_def], type_ignores=[])
+    ast.fix_missing_locations(module)
+    return compile(module, '<string>', mode='exec'), None
 
 
 def _inialize_config_and_options(_, add_to_scope):
@@ -729,7 +775,7 @@ def _inialize_config_and_options(_, add_to_scope):
     scope.update(jcnf_dict)
     if add_to_scope is not None:
         scope.update(add_to_scope)
-    return jcnf_dict
+    return scope
 
 
 def _convert_output(output):
@@ -777,18 +823,15 @@ def pyquery(data, query, add_to_scope=None):
     else:
         _ = data
 
-    jcnf_dict = _inialize_config_and_options(_, add_to_scope)
-
-    # add any functions in initialization file to the scope
-    scope = {'_': _, 'os': os}
-    scope.update(jcnf_dict)
+    scope = _inialize_config_and_options(_, add_to_scope)
 
     # run the query
-    compiled = _compile_query(query)
-    exec(compiled, scope)
-    func = scope['_jello_function']
-
-    output = func()
+    code, last_expression = _compile_query(query)
+    exec(code, scope)
+    if last_expression is None:
+        output = scope['_jello_function']()
+    else:
+        output = eval(last_expression, scope)
     output = _convert_output(output)
 
     return output

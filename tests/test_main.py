@@ -3957,5 +3957,39 @@ _
         self.assertEqual(f.getvalue(), expected)
 
 
+    def _run(self, args, data):
+        f = io.StringIO()
+        with contextlib.redirect_stdout(f):
+            with patch.object(sys, 'argv', ['jello'] + args):
+                jello.cli.main(data=data)
+        return f.getvalue()
+
+    def test_reassign_underscore(self):
+        """
+        Test that the query can still reassign _ (e.g. _ = yaml.safe_load(_) in the README)
+        """
+        self.assertEqual('1\n', self._run(['_ = _.foo\n_.bar'], '{"foo": {"bar": 1}}'))
+
+    def test_reassign_underscore_in_generator(self):
+        """
+        Test that a query using yield can also reassign _
+        """
+        query = '_ = _.foo\nfor x in _:\n    yield x * 10'
+        self.assertEqual('[10,20]\n', self._run(['-c', query], '{"foo": [1, 2]}'))
+
+    def test_import_star(self):
+        """
+        Test that a query without yield or return can still use import *
+        """
+        self.assertEqual('2.0\n', self._run(['from math import *\nsqrt(_.a)'], '{"a": 4}'))
+
+    def test_return_early(self):
+        query = 'if _.a > 1:\n    return "big"\n"small"'
+        self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))
+
+    def test_add_to_scope(self):
+        self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
+
+
 if __name__ == '__main__':
     unittest.main()
