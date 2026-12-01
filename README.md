@@ -9,7 +9,7 @@ Filter JSON and JSON Lines data with Python syntax
 
 `jello` is similar to `jq` in that it processes JSON and JSON Lines data except `jello` uses standard python dict and list syntax.
 
-JSON or JSON Lines can be piped into `jello` via STDIN or can be loaded from a JSON file or JSON Lines files (JSON Lines are automatically slurped into a list of dictionaries). Once loaded, the data is available as a python list or dictionary object named '`_`'. Processed data can be output as JSON, JSON Lines, bash array lines, or a grep-able schema.
+JSON or JSON Lines can be piped into `jello` via STDIN or can be loaded from a JSON file or JSON Lines files (JSON Lines are automatically slurped into a list of dictionaries). Once loaded, the data is available as a python list or dictionary object named '`_`'. Processed data can be output as JSON, JSON Lines, bash array lines, or a grep-able schema. Large or never-ending JSON Lines input can be processed one line at a time in [streaming mode](#streaming-json-lines) (`-S`).
 
 For more information on the motivations for this project, see my [blog post](https://blog.kellybrazil.com/2020/03/25/jello-the-jq-alternative-for-pythonistas/).
 
@@ -68,13 +68,14 @@ jello '_["foo"]' -f data.json
 - `-e` empty data (don't process data from STDIN or file)
 - `-f` load input data from JSON file or JSON Lines files (must be the final option, if used)
 - `-i` initialize environment with a custom config file
-- `-l` lines output (suitable for bash array assignment)
+- `-l` lines output (suitable for bash array assignment). A generator result is printed as it is produced
 - `-m` monochrome output
 - `-n` print selected `null` values
 - `-q` load query from a file
 - `-r` raw output of selected strings (no quotes)
 - `-R` raw string input (don't auto convert input to dict/list)
 - `-s` print the JSON schema in grep-able format
+- `-S` streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see [Streaming JSON Lines](#streaming-json-lines))
 - `-t` print type annotations in schema view
 - `-h` help
 - `-v` version info
@@ -150,6 +151,77 @@ variable=()
 while read -r value; do
     variable+=("$value")
 done < <(cat data.json | jello -rl _.foo)
+```
+
+### Streaming JSON Lines
+
+Normally `jello` reads all of the input before running the query. With the `-S` option, `jello` runs in streaming mode: JSON Lines input from STDIN or `-f` files is read one line at a time, and `_` is an iterator over the input values instead of a list. Each item of a list or iterator result is printed as a line as soon as it is produced, in the same format as `-l`. This keeps memory use low for large files and works with never-ending input like `tail -f`.
+
+Given `hosts.jsonl`:
+```
+{"name":"web1","status":"up","cpu":12}
+{"name":"db1","status":"down","cpu":0}
+{"name":"web2","status":"up","cpu":87}
+```
+
+With no query, each value is printed back out:
+```bash
+cat hosts.jsonl | jello -S
+
+{"name":"web1","status":"up","cpu":12}
+{"name":"db1","status":"down","cpu":0}
+{"name":"web2","status":"up","cpu":87}
+```
+
+Since `_` is an iterator, loop over it with a generator expression:
+```bash
+cat hosts.jsonl | jello -S '(x.name for x in _ if x.status == "up")'
+
+"web1"
+"web2"
+```
+
+or with a `for` loop that uses `yield` to output each result:
+```bash
+cat hosts.jsonl | jello -S '\
+for host in _:
+    if host.cpu > 50:
+        yield {"name": host.name, "alert": "high cpu"}'
+
+{"name":"web2","alert":"high cpu"}
+```
+
+A result that is not a list or iterator is printed once:
+```bash
+cat hosts.jsonl | jello -S '{"up": sum(1 for x in _ if x.status == "up")}'
+
+{"up":2}
+```
+
+Streaming output is always compact (one value per line). The `-r` and `-n` options work as they do with `-l`, and `-s` prints the same schema as it would for the whole list (`_[0]`, `_[1]`, etc.), one item at a time. `-R` is not supported in streaming mode.
+
+> Note: Queries written for a dict or list, like `_.name` or `_[0]`, do not work in streaming mode because `_` is an iterator. `jello` prints a hint when this happens.
+
+#### Using `yield` and `return` in Queries
+
+Any query, with or without `-S`, can use `yield` to output values one at a time, or `return` to output a value early. Without `-S` or `-l`, the yielded values are printed as a JSON array:
+```bash
+echo '{"foo":"bar","baz":[1,2,3]}' | jello -c '\
+for n in _.baz:
+    yield n * 10'
+
+[10,20,30]
+```
+
+With `-l` they are printed as lines as they are produced:
+```bash
+echo '{"foo":"bar","baz":[1,2,3]}' | jello -l '\
+for n in _.baz:
+    yield n * 10'
+
+10
+20
+30
 ```
 
 ### Non-JSON Data Input (YAML, CSV, etc.)
