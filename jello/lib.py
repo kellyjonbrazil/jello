@@ -59,8 +59,7 @@ class opts:
     keyword_color = None
     number_color = None
     string_color = None
-    flatten = None
-    stream_input = None
+    stream = None
 
 
 class JelloTheme:
@@ -158,8 +157,8 @@ class Schema(JelloTheme):
         formatter = HtmlFormatter(style=JelloStyle, noclasses=True)
         return highlight(data, lexer, formatter)
 
-    def create_schema(self, data):
-        self._schema_gen(data)
+    def create_schema(self, data, path='_'):
+        self._schema_gen(data, path=path)
         myschema = '\n'.join(self._schema_list)
         # unsure if this is helpful, but trying to reduce memory footprint by clearing the list
         self._schema_list *= 0
@@ -289,6 +288,23 @@ class Json(JelloTheme):
         formatter = HtmlFormatter(style=JelloStyle, noclasses=True)
         return highlight(data, lexer, formatter)
 
+    def create_line(self, entry):
+        """
+        One item of streaming output (-S, or -l with an iterator): compact JSON
+        on a single line. Strings are JSON-escaped unless -r is used; null is
+        an empty line unless -n is used, as with -l.
+        """
+        if entry is None:
+            return 'null' if opts.nulls else ''
+
+        if isinstance(entry, str):
+            if opts.raw:
+                # replace \n with \\n so lines with newlines literally print the \n char
+                return entry.replace('\n', '\\n')
+            return json.dumps(entry, ensure_ascii=False)
+
+        return json.dumps(entry, separators=(',', ':'), ensure_ascii=False)
+
     def create_json(self, data):
         separators = None
         indent = 2
@@ -353,31 +369,63 @@ class Json(JelloTheme):
 
  
 def format_response(response):
-    """Create schema or JSON/JSON-Lines/Lines"""
+    """
+    Create and print schema or JSON/JSON-Lines/Lines.
 
-    if opts.flatten:
-        it = None
-        if isinstance(response, collections.abc.Iterator):
-            it = response
-        elif isinstance(response, list):
-            it = iter(response)
-        else:
-            raise TypeError('-F/flatten requires the query to return an iterator/generator or list')
-        for item in it:
-            _format_single_response(item)
+    A list or iterator (e.g. a generator) is printed one item at a time,
+    as each item is produced, in streaming mode (-S). With -l, an iterator is
+    printed the same way; a list keeps the regular -l output.
+    """
+    is_iterator = isinstance(response, collections.abc.Iterator)
+    if opts.stream and (is_iterator or isinstance(response, list)):
+        _print_items(response)
+    elif opts.lines and not opts.schema and is_iterator:
+        _print_items(response)
     else:
+        if is_iterator:
+            response = list(response)
         _format_single_response(response)
 
 
-def _format_single_response(response):
-    if isinstance(response, collections.abc.Iterator):
-        response = list(response)
+def _use_color(raw=False):
+    return not opts.mono and not raw and (sys.stdout.isatty() or opts.force_color)
 
+
+def _print_items(items):
+    """
+    Print each item as soon as it is produced. With -s the paths match the
+    schema of the whole list: _ = []; then _[0]..., _[1]...
+    """
+    if opts.schema:
+        schema = Schema()
+        if _use_color():
+            schema.set_colors()
+
+        def to_text(text):
+            return schema.color_output(text) if _use_color() else text
+
+        print(to_text(schema.create_schema([])), flush=True)
+        for i, item in enumerate(items):
+            print(to_text(schema.create_schema(item, path=f'_[{i}]')), flush=True)
+        return
+
+    json_out = Json()
+    if _use_color(opts.raw):
+        json_out.set_colors()
+
+    for item in items:
+        output = json_out.create_line(item)
+        if output and _use_color(opts.raw):
+            output = json_out.color_output(output)
+        print(output, flush=True)
+
+
+def _format_single_response(response):
     if opts.schema:
         schema = Schema()
         output = schema.create_schema(response)
 
-        if not opts.mono and (sys.stdout.isatty() or opts.force_color):
+        if _use_color():
             schema.set_colors()
             output = schema.color_output(output)
 
@@ -385,7 +433,7 @@ def _format_single_response(response):
         json_out = Json()
         output = json_out.create_json(response)
 
-        if (not opts.mono and not opts.raw) and (sys.stdout.isatty() or opts.force_color):
+        if _use_color(opts.raw):
             json_out.set_colors()
             output = json_out.color_output(output)
 
@@ -467,8 +515,8 @@ class StreamingJsonError(Exception):
     Raised from exception so that __cause__ provides the underlying error.
 
     When streaming data is not deserialized until pulled from an iterator during
-    user query execution or output formatting (when using -F to flatten and
-    stream the output).  One cannot rely on where an exception is caught to
+    user query execution or output formatting (when using -S to stream the
+    output).  One cannot rely on where an exception is caught to
     indicate what went wrong.  This class signifies that an exception occurred
     during reading or deserializing input data even when the exception
     propagates from later function calls.
