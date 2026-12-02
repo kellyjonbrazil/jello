@@ -59,8 +59,7 @@ class opts:
     keyword_color = None
     number_color = None
     string_color = None
-    flatten = None
-    stream_input = None
+    stream = None
 
 
 class JelloTheme:
@@ -158,8 +157,8 @@ class Schema(JelloTheme):
         formatter = HtmlFormatter(style=JelloStyle, noclasses=True)
         return highlight(data, lexer, formatter)
 
-    def create_schema(self, data):
-        self._schema_gen(data)
+    def create_schema(self, data, path='_'):
+        self._schema_gen(data, path=path)
         myschema = '\n'.join(self._schema_list)
         # unsure if this is helpful, but trying to reduce memory footprint by clearing the list
         self._schema_list *= 0
@@ -289,6 +288,23 @@ class Json(JelloTheme):
         formatter = HtmlFormatter(style=JelloStyle, noclasses=True)
         return highlight(data, lexer, formatter)
 
+    def create_line(self, entry):
+        """
+        One item of streaming output (-S, or -l with an iterator): compact JSON
+        on a single line. Strings are JSON-escaped unless -r is used; null is
+        an empty line unless -n is used, as with -l.
+        """
+        if entry is None:
+            return 'null' if opts.nulls else ''
+
+        if isinstance(entry, str):
+            if opts.raw:
+                # replace \n with \\n so lines with newlines literally print the \n char
+                return entry.replace('\n', '\\n')
+            return json.dumps(entry, ensure_ascii=False)
+
+        return json.dumps(entry, separators=(',', ':'), ensure_ascii=False)
+
     def create_json(self, data):
         separators = None
         indent = 2
@@ -353,31 +369,63 @@ class Json(JelloTheme):
 
  
 def format_response(response):
-    """Create schema or JSON/JSON-Lines/Lines"""
+    """
+    Create and print schema or JSON/JSON-Lines/Lines.
 
-    if opts.flatten:
-        it = None
-        if isinstance(response, collections.abc.Iterator):
-            it = response
-        elif isinstance(response, list):
-            it = iter(response)
-        else:
-            raise TypeError('-F/flatten requires the query to return an iterator/generator or list')
-        for item in it:
-            _format_single_response(item)
+    A list or iterator (e.g. a generator) is printed one item at a time,
+    as each item is produced, in streaming mode (-S). With -l, an iterator is
+    printed the same way; a list keeps the regular -l output.
+    """
+    is_iterator = isinstance(response, collections.abc.Iterator)
+    if opts.stream and (is_iterator or isinstance(response, list)):
+        _print_items(response)
+    elif opts.lines and not opts.schema and is_iterator:
+        _print_items(response)
     else:
+        if is_iterator:
+            response = list(response)
         _format_single_response(response)
 
 
-def _format_single_response(response):
-    if isinstance(response, collections.abc.Iterator):
-        response = list(response)
+def _use_color(raw=False):
+    return not opts.mono and not raw and (sys.stdout.isatty() or opts.force_color)
 
+
+def _print_items(items):
+    """
+    Print each item as soon as it is produced. With -s the paths match the
+    schema of the whole list: _ = []; then _[0]..., _[1]...
+    """
+    if opts.schema:
+        schema = Schema()
+        if _use_color():
+            schema.set_colors()
+
+        def to_text(text):
+            return schema.color_output(text) if _use_color() else text
+
+        print(to_text(schema.create_schema([])), flush=True)
+        for i, item in enumerate(items):
+            print(to_text(schema.create_schema(item, path=f'_[{i}]')), flush=True)
+        return
+
+    json_out = Json()
+    if _use_color(opts.raw):
+        json_out.set_colors()
+
+    for item in items:
+        output = json_out.create_line(item)
+        if output and _use_color(opts.raw):
+            output = json_out.color_output(output)
+        print(output, flush=True)
+
+
+def _format_single_response(response):
     if opts.schema:
         schema = Schema()
         output = schema.create_schema(response)
 
-        if not opts.mono and (sys.stdout.isatty() or opts.force_color):
+        if _use_color():
             schema.set_colors()
             output = schema.color_output(output)
 
@@ -385,7 +433,7 @@ def _format_single_response(response):
         json_out = Json()
         output = json_out.create_json(response)
 
-        if (not opts.mono and not opts.raw) and (sys.stdout.isatty() or opts.force_color):
+        if _use_color(opts.raw):
             json_out.set_colors()
             output = json_out.color_output(output)
 
@@ -467,8 +515,8 @@ class StreamingJsonError(Exception):
     Raised from exception so that __cause__ provides the underlying error.
 
     When streaming data is not deserialized until pulled from an iterator during
-    user query execution or output formatting (when using -F to flatten and
-    stream the output).  One cannot rely on where an exception is caught to
+    user query execution or output formatting (when using -S to stream the
+    output).  One cannot rely on where an exception is caught to
     indicate what went wrong.  This class signifies that an exception occurred
     during reading or deserializing input data even when the exception
     propagates from later function calls.
@@ -608,59 +656,105 @@ class StreamingJsonInput:
                 self.current_iterator = None
 
 
+_NESTED_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
+                  ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _top_level_nodes(body):
+    """
+    Yields every node of the query that runs in the query's own scope: nested
+    functions, classes, lambdas and comprehensions are not descended into.
+    """
+    stack = list(body)
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, _NESTED_SCOPES):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _needs_function(body):
+    """True if the query uses return, yield or yield from outside a nested scope."""
+    return any(isinstance(node, (ast.Return, ast.Yield, ast.YieldFrom))
+               for node in _top_level_nodes(body))
+
+
+def _assigned_names(body):
+    """Names the query binds in its own scope (assignments, imports, defs, ...)."""
+    names = set()
+    for node in _top_level_nodes(body):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if alias.name != '*':
+                    names.add((alias.asname or alias.name).split('.')[0])
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names.add(node.name)
+        else:
+            # match statement captures (Python 3.10+)
+            for attr in ('name', 'rest'):
+                value = getattr(node, attr, None)
+                if isinstance(value, str) and type(node).__name__.startswith('Match'):
+                    names.add(value)
+    return sorted(names)
+
+
 def _compile_query(query):
     """
-    Compile the provided python code block into a function to transform json.
+    Compile the user's query.
 
-    Wrapping in a function allows the block to yield/yield from.
+    Returns (code, last_expression). A query without top-level return, yield or
+    yield from runs as before: `code` is exec'd in the scope and
+    `last_expression` (the final statement) is eval'd for the result.
 
-    The last statement, if an expression, will be converted into a return
-    statement.  If the function does not return a generator this value will be
-    used to serialize json.  If the function does return a generator, and so
-    this value will be the "value" of the StopIteration exception, the value
-    will later be discarded.
-
-    Returns the compiled AST with the function named "_jello_function".  Any
-    free variables must be supplied by placing in "globals" when calling exec.
-    Once execed the function may be retrieved from the exec'ed "globals" and
-    then called.
+    A query that uses them is wrapped in a function named "_jello_function"
+    (`last_expression` is None): exec `code` in the scope, then call the
+    function from the scope. The last statement, if an expression, is turned
+    into a return statement. If the function is a generator that value is the
+    StopIteration value and is discarded. The function declares every name
+    the query assigns as global, so the query sees the scope the same way an
+    unwrapped query does (e.g. `_ = _.foo` still works).
     """
-
-    obj = ast.parse(query)
+    obj = ast.parse(query, mode='exec')
     body = obj.body
     if len(body) < 1:
         raise ValueError('No query found.')
+
+    if not _needs_function(body):
+        last = ast.Expression(body.pop().value)    # assumes last node is an expression
+        return (compile(obj, '<string>', mode='exec'),
+                compile(last, '<string>', mode='eval'))
+
     last_statement = body[-1]
     if isinstance(last_statement, ast.Expr):
-        expression = last_statement.value
-        return_expr = ast.Return(
-            value=expression,
-            lineno=last_statement.lineno,
-            col_offset=last_statement.col_offset)
-        body[-1] = return_expr
+        body[-1] = ast.Return(value=last_statement.value)
+        ast.copy_location(body[-1], last_statement)
 
-    function_def = ast.FunctionDef(
-        name="_jello_function",
-        args=ast.arguments(
-            posonlyargs=[],
-            args=[],
-            kwonlyargs=[],
-            kw_defaults=[],
-            defaults=[]),
+    names = _assigned_names(body)
+    if names:
+        global_stmt = ast.Global(names=names)
+        ast.copy_location(global_stmt, body[0])
+        body.insert(0, global_stmt)
+
+    function_fields = dict(
+        name='_jello_function',
+        args=ast.arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[],
+                           kw_defaults=[], kwarg=None, defaults=[]),
         body=body,
         decorator_list=[],
         returns=None,
-        type_comment=None,
-        lineno=0,
-        col_offset=0
+        type_comment=None
     )
-    m = ast.Module(
-        body=(
-            [function_def]
-        ),
-        type_ignores=[]
-    )
-    return compile(source=m, filename="<string>", mode="exec")
+    if 'type_params' in ast.FunctionDef._fields:    # Python 3.12+
+        function_fields['type_params'] = []
+    function_def = ast.FunctionDef(**function_fields)
+    ast.copy_location(function_def, body[0])
+    module = ast.Module(body=[function_def], type_ignores=[])
+    ast.fix_missing_locations(module)
+    return compile(module, '<string>', mode='exec'), None
 
 
 def _inialize_config_and_options(_, add_to_scope):
@@ -729,7 +823,7 @@ def _inialize_config_and_options(_, add_to_scope):
     scope.update(jcnf_dict)
     if add_to_scope is not None:
         scope.update(add_to_scope)
-    return jcnf_dict
+    return scope
 
 
 def _convert_output(output):
@@ -777,18 +871,15 @@ def pyquery(data, query, add_to_scope=None):
     else:
         _ = data
 
-    jcnf_dict = _inialize_config_and_options(_, add_to_scope)
-
-    # add any functions in initialization file to the scope
-    scope = {'_': _, 'os': os}
-    scope.update(jcnf_dict)
+    scope = _inialize_config_and_options(_, add_to_scope)
 
     # run the query
-    compiled = _compile_query(query)
-    exec(compiled, scope)
-    func = scope['_jello_function']
-
-    output = func()
+    code, last_expression = _compile_query(query)
+    exec(code, scope)
+    if last_expression is None:
+        output = scope['_jello_function']()
+    else:
+        output = eval(last_expression, scope)
     output = _convert_output(output)
 
     return output

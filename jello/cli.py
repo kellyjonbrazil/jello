@@ -38,18 +38,19 @@ def print_help():
                 -C   force color output even when using pipes (overrides -m)
                 -e   empty data (don't process data from STDIN or file)
                 -f   load input data from JSON file or JSON Lines files
-                -F   flatten output list/iterator to newline-delimited json
                 -i   initialize environment with .jelloconf.py
                      located at ~ (linux) or %appdata% (Windows)
                 -l   output as lines suitable for assignment to a bash array
+                     (an iterator/generator result is printed as it is produced)
                 -m   monochrome output
                 -n   print selected null values
                 -q   load query from a file
                 -r   raw string output (no quotes)
                 -R   raw string input (don't auto convert input to dict/list)
                 -s   print the JSON schema in grep-able format
-                -S   stream input newline-delimited json from STDIN or file
-                     from -f.  "_" is an iterator providing the entries
+                -S   streaming mode: read JSON Lines from STDIN or -f files
+                     one at a time ("_" is an iterator over the values) and
+                     print each item of a list/iterator result as a line
                 -t   print type annotations in schema view
                 -v   version info
                 -h   help
@@ -72,7 +73,7 @@ def print_error(message):
     sys.exit(1)
 
 
-def print_exception(e=None, data='', query='', response='', ex_type='Runtime'):
+def print_exception(e=None, data='', query='', response='', ex_type='Runtime', hint=''):
     exception_message = ''
     term_width = shutil.get_terminal_size().columns or 80
     split_length = int(term_width)
@@ -106,6 +107,9 @@ def print_exception(e=None, data='', query='', response='', ex_type='Runtime'):
 
     exception_message += wrapper.fill(f'{e}') + '\n'
 
+    if hint:
+        exception_message += wrapper.fill(hint) + '\n'
+
     e_text = ''
     if hasattr(e, 'text'):
         e_text = str(e.text).replace('\n', '')
@@ -129,6 +133,18 @@ def print_exception(e=None, data='', query='', response='', ex_type='Runtime'):
 
     print(exception_message, file=sys.stderr)
     sys.exit(1)
+
+
+def streaming_hint(e):
+    """
+    In streaming mode _ is a generator, so queries written for a dict or list
+    (_.foo, _[0], len(_)) fail with errors about a 'generator' object.
+    """
+    if opts.stream and isinstance(e, (AttributeError, TypeError)) and "'generator'" in str(e):
+        return ('Hint:  In streaming mode (-S) "_" is an iterator over the input '
+                'values, not a list or dict. Loop over it instead, e.g. '
+                '(x.foo for x in _) or a for loop with yield.')
+    return ''
 
 
 def print_json_streaming_error(e, query='', ex_type='Json Load'):
@@ -216,13 +232,13 @@ def main(data=None, query='_'):
     opts.lines = opts.lines or 'l' in options
     opts.empty = opts.empty or 'e' in options
     opts.force_color = opts.force_color or 'C' in options
-    opts.flatten = opts.flatten or 'F' in options
     opts.mono = opts.mono or ('m' in options or bool(os.getenv('NO_COLOR')))
     opts.nulls = opts.nulls or 'n' in options
     opts.raw = opts.raw or 'r' in options
     opts.raw_input = opts.raw_input or 'R' in options
     opts.schema = opts.schema or 's' in options
-    opts.stream_input = opts.stream_input or 'S' in options
+    opts.stream = opts.stream or 'S' in options
+    opts.lines = opts.lines or opts.stream    # streaming output uses the -l format
     opts.types = opts.types or 't' in options
     opts.version_info = opts.version_info or 'v' in options
     opts.helpme = opts.helpme or 'h' in options
@@ -231,8 +247,11 @@ def main(data=None, query='_'):
         print_help()
 
     if opts.version_info:
+        py_ver: str = '.'.join((str(sys.version_info.major), str(sys.version_info.minor), str(sys.version_info.micro)))
         print(textwrap.dedent(f'''\
             jello:  Version: {jello.__version__}
+                    Python Version: {py_ver}
+                    Python Path: {sys.executable}
                     Author: {jello.AUTHOR}
                     Website: {jello.WEBSITE}
                     Copyright: {jello.COPYRIGHT}
@@ -247,7 +266,7 @@ def main(data=None, query='_'):
     input_context_manager = contextlib.closing(nullclosing())
     if opts.empty:
         data = '{}'
-    elif opts.stream_input:
+    elif opts.stream:
         data = lib.StreamingJsonInput(data, stdin, data_files)
         input_context_manager = data
     else:
@@ -271,7 +290,7 @@ def main(data=None, query='_'):
             # pulled by the user query
             print_json_streaming_error(e)
         except Exception as e:
-            print_exception(e, data, query, ex_type='Query')
+            print_exception(e, data, query, ex_type='Query', hint=streaming_hint(e))
 
         # reset opts.mono after pyquery since initialization in pyquery can change values
         if opts.force_color:
@@ -281,11 +300,11 @@ def main(data=None, query='_'):
         try:
             format_response(response)
         except lib.StreamingJsonError as e:
-            # when streaming output using -F we don't parse input and process it
-            # until we pull from the output iterator here
+            # when streaming (-S) we don't parse input and process it until we
+            # pull from the output iterator here
             print_json_streaming_error(e)
         except Exception as e:
-            print_exception(e, data, query, response, ex_type='Output')
+            print_exception(e, data, query, response, ex_type='Output', hint=streaming_hint(e))
 
 
 if __name__ == '__main__':
