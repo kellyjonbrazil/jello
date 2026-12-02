@@ -196,6 +196,8 @@ def print_json_streaming_error(e, query='', ex_type=None):
     cause = e.__cause__
     if isinstance(cause, OSError):
         print_error(f'jello:  Issue reading data file: {cause}')
+    if isinstance(cause, UnicodeDecodeError):
+        print_error(f'jello:  Input is not valid UTF-8: {cause}')
     data = None
     if isinstance(cause, json.JSONDecodeError):
         data = cause.doc
@@ -218,6 +220,7 @@ def main(data=None, query='_'):
         pass
 
     enable_windows_colors()
+    utf8_stdout()
 
     stdin = None
     if data is None:
@@ -316,6 +319,8 @@ def main(data=None, query='_'):
             data = lib.read_data_nonstreaming(data, stdin, data_files)
         except OSError as e:
             print_error(f'jello:  Issue reading data file: {e}')
+        except UnicodeDecodeError as e:
+            print_error(f'jello:  Input is not valid UTF-8: {e}')
         if opts.raw_input:
             data = str(data).rstrip('\r\n')
         else:
@@ -343,7 +348,6 @@ def main(data=None, query='_'):
 
         # Create and print schema or JSON/JSON-Lines/Lines
         try:
-            utf8_stdout()
             format_response(response)
         except lib.StreamingJsonError as e:
             # when streaming (-S) we don't parse input and process it until we

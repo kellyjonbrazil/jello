@@ -637,7 +637,7 @@ class StreamingJsonInput:
                 # CloseableIterator
                 # pylint: disable-next=R1732:consider-using-with
                 try:
-                    opened_file = open(f, 'r')
+                    opened_file = open(f, 'r', encoding='utf-8-sig')
                 except OSError as e:
                     raise StreamingJsonError from e
                 return CloseableIterator(

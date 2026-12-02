@@ -10,6 +10,7 @@ from unittest import mock
 import jello.cli
 from jello.lib import opts, read_file
 
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def redirected(encoding, data=b''):
     """A redirected or piped stream in the locale encoding, e.g. cp1252 on Windows."""
@@ -20,7 +21,7 @@ class MyTests(unittest.TestCase):
 
     def setUp(self):
         for name in ('initialize', 'version_info', 'helpme', 'compact', 'nulls', 'empty', 'raw',
-                     'lines', 'force_color', 'mono', 'schema', 'types'):
+                     'lines', 'force_color', 'mono', 'schema', 'types', 'raw_input', 'stream'):
             setattr(opts, name, None)
 
         fd, self.path = tempfile.mkstemp(suffix='.json')
@@ -76,9 +77,61 @@ class MyTests(unittest.TestCase):
         Test that STDIN redirected from a file is read
         """
         with open(self.path, 'rb') as stdin:
-            result = subprocess.run([sys.executable, '-m', 'jello', '_.city'], stdin=stdin,
+            result = subprocess.run([sys.executable, '-m', 'jello', '_.city'], stdin=stdin, cwd=REPO,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
         self.assertEqual('"Москва"', result.stdout.decode('utf-8').strip())
+
+    def _main(self, args, stdin_bytes):
+        """Run jello with a cp1252 STDIN and STDOUT, like a pipe on Windows. Returns (stdout, stderr)."""
+        stdout = redirected('cp1252')
+        stderr = io.StringIO()
+        with mock.patch.object(sys, 'stdin', redirected('cp1252', stdin_bytes)), \
+             mock.patch.object(sys, 'stdout', stdout), mock.patch.object(sys, 'stderr', stderr), \
+             mock.patch.object(sys, 'argv', ['jello'] + args):
+            try:
+                jello.cli.main()
+            except SystemExit:
+                pass
+        return stdout.buffer.getvalue().decode('utf-8'), stderr.getvalue()
+
+    def test_stream_stdin_utf8(self):
+        """
+        Test that -S reads STDIN as UTF-8, line by line
+        """
+        data = '{"city": "Москва"}\n{"city": "東京"}\n'.encode('utf-8')
+        self.assertEqual(('"Москва"\n"東京"\n', ''), self._main(['-S', '(x.city for x in _)'], data))
+
+    def test_print_in_query_utf8(self):
+        """
+        Test that print() in a query also writes UTF-8 to a redirected STDOUT
+        """
+        data = '{"city": "Москва"}'.encode('utf-8')
+        self.assertEqual(('Москва\n"Москва"\n', ''), self._main(['print(_.city)\n_.city'], data))
+
+    def test_invalid_utf8(self):
+        """
+        Test that input that is not UTF-8 gives an error message, not a traceback
+        """
+        for args in (['-R'], ['-SR'], []):
+            stdout, stderr = self._main(args, b'"caf\xe9"\n')
+            self.assertEqual('', stdout)
+            self.assertTrue(stderr.startswith('jello:  Input is not valid UTF-8:'), (args, stderr))
+
+        with open(self.path, 'wb') as f:
+            f.write(b'"caf\xe9"\n')
+        for args in (['-f', self.path], ['-S', '-f', self.path]):
+            stdout, stderr = self._main(args, b'')
+            self.assertTrue(stderr.startswith('jello:  Input is not valid UTF-8:'), (args, stderr))
+
+    def test_stream_files_utf8(self):
+        """
+        Test that -S reads -f files as UTF-8 when the locale encoding is not UTF-8
+        """
+        env = dict(os.environ, LC_ALL='C', LANG='C', PYTHONCOERCECLOCALE='0', PYTHONUTF8='0')
+        result = subprocess.run([sys.executable, '-m', 'jello', '-S', '-f', self.path],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, cwd=REPO, env=env)
+        self.assertEqual('{"city":"Москва"}\n', result.stdout.decode('utf-8'), result.stderr)
 
     def _enable_windows_colors(self, platform, isatty):
         stdout = mock.Mock()
