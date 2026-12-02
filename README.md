@@ -73,7 +73,7 @@ jello '_["foo"]' -f data.json
 - `-n` print selected `null` values
 - `-q` load query from a file
 - `-r` raw output of selected strings (no quotes)
-- `-R` raw string input (don't auto convert input to dict/list)
+- `-R` raw string input (don't auto convert input to dict/list). With `-S`, each line is a string
 - `-s` print the JSON schema in grep-able format
 - `-S` streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see [Streaming JSON Lines](#streaming-json-lines))
 - `-t` print type annotations in schema view
@@ -198,7 +198,19 @@ cat hosts.jsonl | jello -S '{"up": sum(1 for x in _ if x.status == "up")}'
 {"up":2}
 ```
 
-Streaming output is always compact (one value per line). The `-r` and `-n` options work as they do with `-l`, and `-s` prints the same schema as it would for the whole list (`_[0]`, `_[1]`, etc.), one item at a time. `-R` is not supported in streaming mode.
+Streaming output is always compact (one value per line). The `-r` and `-n` options work as they do with `-l`, and `-s` prints the same schema as it would for the whole list (`_[0]`, `_[1]`, etc.), one item at a time.
+
+With `-R`, each input line is a string instead of being parsed as JSON (without its line ending; blank lines are kept). This turns `jello` into a line-by-line text processor, for example to convert log lines to JSON Lines:
+```bash
+cat access.log | jello -SR '\
+for line in _:
+    method, path, code = line.split()
+    if int(code) >= 400:
+        yield {"method": method, "path": path, "code": int(code)}'
+
+{"method":"POST","path":"/login","code":500}
+{"method":"GET","path":"/missing","code":404}
+```
 
 > Note: Queries written for a dict or list, like `_.name` or `_[0]`, do not work in streaming mode because `_` is an iterator. `jello` prints a hint when this happens.
 

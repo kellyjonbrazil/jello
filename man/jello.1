@@ -90,7 +90,7 @@ $ jello _.foo -f data.json
 .IP
 \fB-r\fP raw output of selected strings (no quotes)
 .IP
-\fB-R\fP raw string input (don't auto convert input to dict/list)
+\fB-R\fP raw string input (don't auto convert input to dict/list). With \fB-S\fP, each line is a string
 .IP
 \fB-s\fP print the JSON schema in grep-able format
 .IP
@@ -253,7 +253,23 @@ $ cat hosts.jsonl | jello -S \[aq]{\[dq]up\[dq]: sum(1 for x in _ if x.status ==
 Streaming output is always compact (one value per line). The \fB-r\fP and
 \fB-n\fP options work as they do with \fB-l\fP, and \fB-s\fP prints the same
 schema as it would for the whole list (\fB_[0]\fP, \fB_[1]\fP, etc.), one item
-at a time. \fB-R\fP is not supported in streaming mode.
+at a time.
+.PP
+With \fB-R\fP, each input line is a string instead of being parsed as JSON
+(without its line ending; blank lines are kept). This turns jello into a
+line-by-line text processor, for example to convert log lines to JSON Lines:
+.IP
+.nf
+
+$ cat access.log | jello -SR \[aq]\e
+for line in _:
+    method, path, code = line.split()
+    if int(code) >= 400:
+        yield {\[dq]method\[dq]: method, \[dq]path\[dq]: path, \[dq]code\[dq]: int(code)}\[aq]
+{\[dq]method\[dq]:\[dq]POST\[dq],\[dq]path\[dq]:\[dq]/login\[dq],\[dq]code\[dq]:500}
+{\[dq]method\[dq]:\[dq]GET\[dq],\[dq]path\[dq]:\[dq]/missing\[dq],\[dq]code\[dq]:404}
+
+.fi
 .RS
 .PP
 Note: Queries written for a dict or list, like \fB_.name\fP or \fB_[0]\fP, do
