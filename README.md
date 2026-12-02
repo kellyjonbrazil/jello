@@ -51,6 +51,8 @@ query file can be specified with `-q` to load the query from a file. Within the 
 
 > Note: Reserved key names that cannot be accessed using dot notation can be accessed via standard python dictionary notation. (e.g. `_.foo["get"]` instead of `_.foo.get`)
 
+> Security note: A query is Python code, and jello runs it with the full power of Python: it can import modules, read and write files, and run other programs. The same goes for the `.jelloconf.py` file. Treat a query like any Python script, and don't run queries from untrusted sources. The input data itself is only parsed as JSON (or read as text with `-R`), never run as code.
+
 A simple query:
 ```bash
 cat data.json | jello _.foo

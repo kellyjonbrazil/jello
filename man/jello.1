@@ -44,6 +44,15 @@ be accessed via standard python dictionary notation.
 (e.g.
 _.foo[\[dq]get\[dq]] instead of _.foo.get)
 .RE
+.RS
+.PP
+Security note: A query is Python code, and jello runs it with the full power
+of Python: it can import modules, read and write files, and run other
+programs. The same goes for the \fB.jelloconf.py\fP file. Treat a query like
+any Python script, and don't run queries from untrusted sources. The input
+data itself is only parsed as JSON (or read as text with \fB-R\fP), never run
+as code.
+.RE
 .PP
 A simple query:
 .IP
