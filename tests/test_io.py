@@ -50,7 +50,7 @@ class MyTests(unittest.TestCase):
         Test that STDIN is decoded as UTF-8, not in the locale encoding
         """
         with mock.patch.object(sys, 'stdin', redirected('cp1252', '{"city": "Москва"}'.encode('utf-8'))):
-            self.assertEqual('{"city": "Москва"}', jello.cli.get_stdin())
+            self.assertEqual('{"city": "Москва"}', jello.cli.get_stdin().read())
 
     def test_redirected_stdout_utf8(self):
         """
