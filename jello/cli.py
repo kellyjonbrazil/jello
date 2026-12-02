@@ -1,5 +1,6 @@
 """jello - query JSON at the command line with python syntax"""
 
+import collections.abc
 import contextlib
 import json
 import os
@@ -136,6 +137,17 @@ def print_exception(e=None, data='', query='', response='', ex_type='Runtime', h
     sys.exit(1)
 
 
+def shown(value):
+    """
+    Value for the data and response details of an error message. Streaming
+    input and iterator results are not shown: their repr() means nothing to
+    the user and reading them would consume them.
+    """
+    if isinstance(value, (lib.StreamingJsonInput, collections.abc.Iterator)):
+        return ''
+    return value
+
+
 def streaming_hint(e):
     """
     In streaming mode _ is a generator, so queries written for a dict or list
@@ -152,6 +164,8 @@ def print_json_streaming_error(e, query='', ex_type=None):
     if ex_type is None:
         ex_type = 'Raw Input' if opts.raw_input else 'JSON Load'
     cause = e.__cause__
+    if isinstance(cause, OSError):
+        print_error(f'jello:  Issue reading data file: {cause}')
     data = None
     if isinstance(cause, json.JSONDecodeError):
         data = cause.doc
@@ -161,14 +175,6 @@ def print_json_streaming_error(e, query='', ex_type=None):
         query=query,
         ex_type=ex_type
     )
-
-
-class nullclosing:
-    """simpler version of contextlib.nullcontext, which was introduced in 3.7
-    (currently support 3.6)"""
-    
-    def close(self):
-        pass
 
 
 def main(data=None, query='_'):
@@ -211,8 +217,8 @@ def main(data=None, query='_'):
                 arg_section = ''
 
         elif arg_section == 'data_files':
+            # -f must be the final option: every following argument is a file
             data_files.append(arg)
-            arg_section = ''
 
         elif arg.startswith('-') and not arg.startswith('--'):
              options.extend(arg[1:])
@@ -262,18 +268,26 @@ def main(data=None, query='_'):
         '''))
         sys.exit()
 
+    # input files from -f replace STDIN and the data argument
+    if data_files:
+        data = None
+        stdin = None
+
     if not opts.empty and data is None and not stdin and not data_files:
         print_error('jello:  Missing JSON or JSON Lines data via STDIN or file via -f option.\n')
 
     # read all the file sources
-    input_context_manager = contextlib.closing(nullclosing())
+    input_context_manager = contextlib.nullcontext()
     if opts.empty:
         data = '{}'
     elif opts.stream:
         data = lib.StreamingJsonInput(data, stdin, data_files, raw=opts.raw_input)
         input_context_manager = data
     else:
-        data = lib.read_data_nonstreaming(data, stdin, data_files)
+        try:
+            data = lib.read_data_nonstreaming(data, stdin, data_files)
+        except OSError as e:
+            print_error(f'jello:  Issue reading data file: {e}')
         if opts.raw_input:
             data = str(data).rstrip('\r\n')
         else:
@@ -293,7 +307,7 @@ def main(data=None, query='_'):
             # pulled by the user query
             print_json_streaming_error(e)
         except Exception as e:
-            print_exception(e, data, query, ex_type='Query', hint=streaming_hint(e))
+            print_exception(e, shown(data), query, ex_type='Query', hint=streaming_hint(e))
 
         # reset opts.mono after pyquery since initialization in pyquery can change values
         if opts.force_color:
@@ -307,7 +321,8 @@ def main(data=None, query='_'):
             # pull from the output iterator here
             print_json_streaming_error(e)
         except Exception as e:
-            print_exception(e, data, query, response, ex_type='Output', hint=streaming_hint(e))
+            print_exception(e, shown(data), query, shown(response), ex_type='Output',
+                            hint=streaming_hint(e))
 
 
 if __name__ == '__main__':
