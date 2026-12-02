@@ -713,12 +713,10 @@ def _assigned_names(body):
                     names.add((alias.asname or alias.name).split('.')[0])
         elif isinstance(node, ast.ExceptHandler) and node.name:
             names.add(node.name)
-        else:
-            # match statement captures (Python 3.10+)
-            for attr in ('name', 'rest'):
-                value = getattr(node, attr, None)
-                if isinstance(value, str) and type(node).__name__.startswith('Match'):
-                    names.add(value)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            names.add(node.name)    # match statement captures: case x, case [*x]
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            names.add(node.rest)    # case {**x}
     return sorted(names)
 
 

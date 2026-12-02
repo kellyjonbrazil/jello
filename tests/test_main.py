@@ -4027,6 +4027,15 @@ MyIterator()
         """
         self.assertEqual('2.0\n', self._run(['from math import *\nsqrt(_.a)'], '{"a": 4}'))
 
+    def test_match_captures_in_generator(self):
+        """
+        Test that names bound by match/case can be used in a query with yield
+        """
+        query = ('match _.p:\n    case [first, *rest]:\n        pass\n'
+                 'match _.toDict():\n    case {"p": p, **others}:\n        pass\n'
+                 'yield [first, rest, others]')
+        self.assertEqual('[[1,[2,3],{"q":4}]]\n', self._run(['-c', query], '{"p": [1, 2, 3], "q": 4}'))
+
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))
