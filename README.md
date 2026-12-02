@@ -25,6 +25,8 @@ For the most up-to-date version and the most cross-platform option, use `pip` or
 pip3 install jello
 ```
 
+> Note: `jello` supports the Python versions that are still maintained by the Python project (see [Status of Python versions](https://devguide.python.org/versions/)). Version 2.0.0 and later require Python 3.11 or later. On older Python versions, `pip` installs the last compatible release, `jello` 1.6.1, which needs Python 3.6 or later.
+
 ### Packages and Binaries
 
 | OS                    | Command                  |
