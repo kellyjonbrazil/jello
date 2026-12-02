@@ -8,6 +8,7 @@ jello changelog
 - `-s` works in streaming mode and prints the same schema as for the whole list
 - Read input and write redirected output as UTF-8, so non-ASCII text works on Windows (by Sinhal Joshi, #78)
 - Input that is not valid UTF-8 now prints an error message instead of a traceback
+- Fix values printing as `{}` when input objects are placed inside a new dict or list, e.g. `{"Array": _}` (#75)
 - Fix extra newline at the start of `-f` file input (affected `-R` output and JSON error line numbers)
 - Fix `-f` waiting on STDIN when STDIN is an open pipe (STDIN is not read when `-f` is used)
 - Require Python 3.11 or later

@@ -854,13 +854,28 @@ def _convert_output(output):
     return convert_lazily()
 
 
+def _to_plain(value):
+    """
+    Convert DotMaps anywhere in the output back to plain dicts, also when
+    they are nested in dicts, lists or tuples the query built (#75). A DotMap
+    keeps its data in an internal dict, so json.dumps() would print it as {}.
+    """
+    if isinstance(value, DotMap):
+        return {k: _to_plain(v) for k, v in value.items()}
+
+    if isinstance(value, dict):
+        return {k: _to_plain(v) for k, v in value.items()}
+
+    if isinstance(value, (list, tuple)):
+        return [_to_plain(v) for v in value]
+
+    return value
+
+
 def _convert_single_output(output):
     # convert output back to normal dict
-    if isinstance(output, list):
-        return [i.toDict() if isinstance(i, DotMap) else i for i in output]
-
-    if isinstance(output, DotMap):
-        return output.toDict()
+    if isinstance(output, (dict, list, tuple)):
+        return _to_plain(output)
 
     # if DotMap returns a bound function then we know it was a reserved attribute name
     if hasattr(output, '__self__'):
