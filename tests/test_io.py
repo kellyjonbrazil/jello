@@ -131,7 +131,9 @@ class MyTests(unittest.TestCase):
         result = subprocess.run([sys.executable, '-m', 'jello', '-S', '-f', self.path],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, cwd=REPO, env=env)
-        self.assertEqual('{"city":"Москва"}\n', result.stdout.decode('utf-8'), result.stderr)
+        # text-mode STDOUT ends lines with \r\n on Windows
+        output = result.stdout.decode('utf-8').replace('\r\n', '\n')
+        self.assertEqual('{"city":"Москва"}\n', output, result.stderr)
 
     def _enable_windows_colors(self, platform, isatty):
         stdout = mock.Mock()
