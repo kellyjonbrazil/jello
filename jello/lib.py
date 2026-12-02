@@ -1,7 +1,6 @@
 """jello - query JSON at the command line with python syntax"""
 
 import collections.abc
-from io import StringIO
 import os
 import sys
 import types
@@ -491,22 +490,18 @@ def read_file(file_path):
 
 
 def read_data_nonstreaming(initial_data, stdin, data_files):
-    sio = StringIO()
-    sep = ""
+    """
+    Returns the input as one string: the data argument, STDIN and the -f
+    files, joined with newlines. Raises OSError if a file can't be read.
+    """
+    pieces = []
     if initial_data is not None:
-        sio.write(initial_data)
-        sio.write("\n")
-        sep = "\n"
+        pieces.append(initial_data)
     if stdin:
-        sio.write(sep)
-        sio.write(stdin.read())
-        sep = "\n"
+        pieces.append(stdin.read())
     for file in data_files:
-        sio.write(sep)
-        # let the JsonDecoderError raise
-        sio.write(read_file(file))
-        sep = "\n"
-    return sio.getvalue()
+        pieces.append(read_file(file))
+    return '\n'.join(pieces)
 
 
 class StreamingJsonError(Exception):
@@ -718,12 +713,10 @@ def _assigned_names(body):
                     names.add((alias.asname or alias.name).split('.')[0])
         elif isinstance(node, ast.ExceptHandler) and node.name:
             names.add(node.name)
-        else:
-            # match statement captures (Python 3.10+)
-            for attr in ('name', 'rest'):
-                value = getattr(node, attr, None)
-                if isinstance(value, str) and type(node).__name__.startswith('Match'):
-                    names.add(value)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            names.add(node.name)    # match statement captures: case x, case [*x]
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            names.add(node.rest)    # case {**x}
     return sorted(names)
 
 
@@ -782,7 +775,7 @@ def _compile_query(query):
     return compile(module, '<string>', mode='exec'), None
 
 
-def _inialize_config_and_options(_, add_to_scope):
+def _initialize_config_and_options(_, add_to_scope):
     # read initialization file to set colors, options, and user-defined functions
     jelloconf = ''
     conf_file = ''
@@ -896,7 +889,7 @@ def pyquery(data, query, add_to_scope=None):
     else:
         _ = data
 
-    scope = _inialize_config_and_options(_, add_to_scope)
+    scope = _initialize_config_and_options(_, add_to_scope)
 
     # run the query
     code, last_expression = _compile_query(query)

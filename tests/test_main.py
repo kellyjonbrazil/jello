@@ -5,7 +5,9 @@ import sys
 import io
 import contextlib
 import copy
+import tempfile
 import unittest
+from unittest import mock
 from unittest.mock import patch
 import jello.cli
 from jello.lib import opts
@@ -3932,6 +3934,63 @@ MyIterator()
         self.assertEqual('{"a":"x\u2028y"}\n', self._run(['-S'], sample))
         self.assertEqual('"x\u2028y"\n', self._run(['-SR', '(line[7:-2] for line in _)'], sample))
 
+    def _files(self, *contents):
+        """Write each string to a temporary file and return the paths."""
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        paths = []
+        for i, content in enumerate(contents):
+            path = os.path.join(tmpdir.name, f'data{i}.json')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(content)
+            paths.append(path)
+        return paths
+
+    def test_data_files_all_read(self):
+        """
+        Test that every argument after -f is a data file, with and without -S
+        """
+        paths = self._files('{"f":1}\n', '{"g":2}\n{"g":3}\n')
+        self.assertEqual('[{"f":1},{"g":2},{"g":3}]\n', self._run(['-c', '-f'] + paths, None))
+        self.assertEqual('{"f":1}\n{"g":2}\n{"g":3}\n', self._run(['-S', '-f'] + paths, None))
+
+    def test_data_files_replace_stdin(self):
+        """
+        Test that -f files replace STDIN, which is not read
+        """
+        paths = self._files('{"f":1}\n')
+        stdin = mock.Mock()
+        stdin.isatty.return_value = False
+        with patch.object(sys, 'stdin', stdin):
+            self.assertEqual('{"f":1}\n', self._run(['-c', '-f'] + paths, None))
+            self.assertEqual('{"f":1}\n', self._run(['-S', '-f'] + paths, None))
+        # a Mock can't be iterated, so streaming from it would have failed too
+        stdin.read.assert_not_called()
+
+    def test_raw_data_file(self):
+        """
+        Test that -R with -f has no extra leading newline
+        """
+        paths = self._files('not json\n')
+        self.assertEqual('"not json"\n', self._run(['-R', '-f'] + paths, None))
+
+    def test_missing_data_file(self):
+        for args in (['-f'], ['-S', '-f']):
+            f_err = io.StringIO()
+            with contextlib.redirect_stderr(f_err), self.assertRaises(SystemExit):
+                self._run(args + ['/nonexistent/jello-test.json'], None)
+            self.assertIn('jello:  Issue reading data file:', f_err.getvalue())
+
+    def test_stream_error_hides_iterators(self):
+        """
+        Test that error details don't show the repr of streaming input or results
+        """
+        f_err = io.StringIO()
+        with contextlib.redirect_stderr(f_err), self.assertRaises(SystemExit):
+            self._run(['-S', '(1/0 for x in _)'], '{"a":1}\n')
+        self.assertIn('ZeroDivisionError', f_err.getvalue())
+        self.assertNotIn('object at 0x', f_err.getvalue())
+
     def test_stream_hint(self):
         """
         Test that a query written for a dict gets a hint in streaming mode
@@ -3967,6 +4026,15 @@ MyIterator()
         Test that a query without yield or return can still use import *
         """
         self.assertEqual('2.0\n', self._run(['from math import *\nsqrt(_.a)'], '{"a": 4}'))
+
+    def test_match_captures_in_generator(self):
+        """
+        Test that names bound by match/case can be used in a query with yield
+        """
+        query = ('match _.p:\n    case [first, *rest]:\n        pass\n'
+                 'match _.toDict():\n    case {"p": p, **others}:\n        pass\n'
+                 'yield [first, rest, others]')
+        self.assertEqual('[[1,[2,3],{"q":4}]]\n', self._run(['-c', query], '{"p": [1, 2, 3], "q": 4}'))
 
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
