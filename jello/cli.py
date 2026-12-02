@@ -7,6 +7,7 @@ import os
 import sys
 import signal
 import shutil
+import subprocess
 import textwrap
 import traceback
 from textwrap import TextWrapper
@@ -21,11 +22,40 @@ def ctrlc(signum, frame):
 
 
 def get_stdin():
-    """return STDIN data"""
+    """return STDIN as a text stream decoded as UTF-8, like files read with -f"""
     if sys.stdin.isatty():
         return None
-    else:
-        return sys.stdin
+
+    # sys.stdin uses the locale encoding (e.g. cp1252 on Windows), not UTF-8.
+    # Return the stream, not its contents, so -S can read it line by line.
+    if hasattr(sys.stdin, 'reconfigure'):
+        sys.stdin.reconfigure(encoding='utf-8-sig')
+    return sys.stdin
+
+
+def enable_windows_colors():
+    """
+    Enable colors in a Windows cmd.exe terminal. Only needed when STDOUT is a
+    console. cmd.exe does not get our STDIN: when STDIN is a redirected file,
+    cmd.exe moves its position to the end and jello then reads no input.
+    """
+    if sys.platform.startswith('win32') and sys.stdout.isatty():
+        subprocess.run('', shell=True, stdin=subprocess.DEVNULL)
+
+
+def utf8_stdout():
+    """
+    Write UTF-8 to a redirected or piped STDOUT. Otherwise Python uses the
+    locale encoding (e.g. cp1252 on Windows), which cannot encode most
+    non-Latin text. An encoding set with PYTHONIOENCODING is kept, and a
+    terminal is left as is.
+    """
+    if (os.getenv('PYTHONIOENCODING')
+            or not hasattr(sys.stdout, 'reconfigure')
+            or sys.stdout.isatty()):
+        return
+
+    sys.stdout.reconfigure(encoding='utf-8')
 
 
 def print_help():
@@ -166,6 +196,8 @@ def print_json_streaming_error(e, query='', ex_type=None):
     cause = e.__cause__
     if isinstance(cause, OSError):
         print_error(f'jello:  Issue reading data file: {cause}')
+    if isinstance(cause, UnicodeDecodeError):
+        print_error(f'jello:  Input is not valid UTF-8: {cause}')
     data = None
     if isinstance(cause, json.JSONDecodeError):
         data = cause.doc
@@ -187,9 +219,8 @@ def main(data=None, query='_'):
     except AttributeError:
         pass
 
-    # enable colors for Windows cmd.exe terminal
-    if sys.platform.startswith('win32'):
-        os.system('')
+    enable_windows_colors()
+    utf8_stdout()
 
     stdin = None
     if data is None:
@@ -288,6 +319,8 @@ def main(data=None, query='_'):
             data = lib.read_data_nonstreaming(data, stdin, data_files)
         except OSError as e:
             print_error(f'jello:  Issue reading data file: {e}')
+        except UnicodeDecodeError as e:
+            print_error(f'jello:  Input is not valid UTF-8: {e}')
         if opts.raw_input:
             data = str(data).rstrip('\r\n')
         else:
