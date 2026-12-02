@@ -547,11 +547,14 @@ class CloseableIterator(collections.abc.Iterator):
         return next(self.it)
 
 
-def _generate_json_from_lines_iter(lines_iter):
+def _generate_json_from_lines_iter(lines_iter, raw=False):
     """
     Returns iterator of json objects from newline-delimited json input iterable.
     lines_iter is any iterable whose iterator returns strings of individual json
     objects.  For example, a list of strings or a file-like object of ndjson.
+
+    With raw=True (-R) each line is returned as a string instead, without its
+    line ending ('\n' or '\r\n'). Blank lines are kept.
     """
 
     # the set of exceptions file readline() may throw is not documented.
@@ -566,6 +569,14 @@ def _generate_json_from_lines_iter(lines_iter):
         except Exception as e:
             raise StreamingJsonError from e
 
+        if raw:
+            if line.endswith('\n'):
+                line = line[:-1]
+            if line.endswith('\r'):
+                line = line[:-1]
+            yield line
+            continue
+
         stripped = line.strip()
         if not stripped:
             continue
@@ -574,6 +585,16 @@ def _generate_json_from_lines_iter(lines_iter):
             yield json.loads(stripped)
         except json.JSONDecodeError as e:
             raise StreamingJsonError from e
+
+
+def _split_lines(text):
+    """Split text into lines that keep their '\n', the way files are read."""
+    lines = text.split('\n')
+    last = lines.pop()
+    lines = [line + '\n' for line in lines]
+    if last:
+        lines.append(last)
+    return lines
 
 
 class StreamingJsonInput:
@@ -586,10 +607,11 @@ class StreamingJsonInput:
     # functions to construct remaining cloaseable iterators
     remaining_iterator_factories = None
 
-    def __init__(self, initial_data, stdin, files):
+    def __init__(self, initial_data, stdin, files, raw=False):
         """
         initial_data.  String from cli.main.
         stdin_or_files.  sys.stdin or data file paths.
+        raw.  Provide each line as a string (-R) instead of parsing JSON.
         """
         # set up the iterators
         self.remaining_iterator_factories = collections.deque()
@@ -597,7 +619,10 @@ class StreamingJsonInput:
             self.remaining_iterator_factories.append(
                 lambda: CloseableIterator(
                     lambda: None,
-                    _generate_json_from_lines_iter(initial_data.splitlines())
+                    # split on '\n' only, like files and STDIN: splitlines()
+                    # also splits at characters such as U+2028, which can
+                    # appear inside JSON strings and raw text
+                    _generate_json_from_lines_iter(_split_lines(initial_data), raw)
                 )
             )
 
@@ -606,7 +631,7 @@ class StreamingJsonInput:
                 lambda f=stdin: CloseableIterator(
                     # don't close stdin
                     lambda: None,
-                    _generate_json_from_lines_iter(f)
+                    _generate_json_from_lines_iter(f, raw)
                 ),
             )
 
@@ -622,7 +647,7 @@ class StreamingJsonInput:
                     raise StreamingJsonError from e
                 return CloseableIterator(
                     lambda f2=opened_file: f2.close(),
-                    _generate_json_from_lines_iter(opened_file)
+                    _generate_json_from_lines_iter(opened_file, raw)
                 )
             self.remaining_iterator_factories.append(create_file_iterator)
 
