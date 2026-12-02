@@ -1,5 +1,15 @@
 jello changelog
 
+20261201 v2.0.0
+- Add streaming mode (`-S`): JSON Lines input is read one value at a time (`_` is an iterator) and list/iterator results are printed as JSON Lines as each item is produced. Based on the streaming work by Steven Pelley (#69)
+- Add raw line streaming (`-SR`): each input line is provided as a string
+- Queries can now use `yield`, `yield from` and `return` (by Steven Pelley, #69)
+- `-l` now prints generator/iterator results as they are produced
+- `-s` works in streaming mode and prints the same schema as for the whole list
+- Fix extra newline at the start of `-f` file input (affected `-R` output and JSON error line numbers)
+- Fix `-f` waiting on STDIN when STDIN is an open pipe (STDIN is not read when `-f` is used)
+- Require Python 3.11 or later
+
 20250529 v1.6.1
 - Add the `-R` option to ingest the data as a raw string instead of converting to a dict/list
 - Add more information to query errors
