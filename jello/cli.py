@@ -46,7 +46,8 @@ def print_help():
                 -n   print selected null values
                 -q   load query from a file
                 -r   raw string output (no quotes)
-                -R   raw string input (don't auto convert input to dict/list)
+                -R   raw string input (don't auto convert input to dict/list).
+                     With -S, each line is a string
                 -s   print the JSON schema in grep-able format
                 -S   streaming mode: read JSON Lines from STDIN or -f files
                      one at a time ("_" is an iterator over the values) and
@@ -147,7 +148,9 @@ def streaming_hint(e):
     return ''
 
 
-def print_json_streaming_error(e, query='', ex_type='Json Load'):
+def print_json_streaming_error(e, query='', ex_type=None):
+    if ex_type is None:
+        ex_type = 'Raw Input' if opts.raw_input else 'JSON Load'
     cause = e.__cause__
     data = None
     if isinstance(cause, json.JSONDecodeError):
@@ -267,7 +270,7 @@ def main(data=None, query='_'):
     if opts.empty:
         data = '{}'
     elif opts.stream:
-        data = lib.StreamingJsonInput(data, stdin, data_files)
+        data = lib.StreamingJsonInput(data, stdin, data_files, raw=opts.raw_input)
         input_context_manager = data
     else:
         data = lib.read_data_nonstreaming(data, stdin, data_files)

@@ -3904,6 +3904,34 @@ MyIterator()
         self.assertEqual(self._run(['-s'], sample), self._run(['-Ss'], sample))
         self.assertEqual(self._run(['-st'], sample), self._run(['-Sst'], sample))
 
+    def test_stream_raw_input(self):
+        """
+        Test that -S -R provides each line as a string, without its line
+        ending, keeping blank lines and lines that look like JSON
+        """
+        sample = 'alpha\r\n\n{"a": 1}\nlast'
+        expected = '"alpha"\n""\n"{\\"a\\": 1}"\n"last"\n'
+        self.assertEqual(expected, self._run(['-SR'], sample))
+
+    def test_stream_raw_input_query(self):
+        sample = 'GET /a 200\nPOST /b 500\n'
+        query = 'for line in _:\n    m, p, c = line.split()\n    yield {"method": m, "code": int(c)}'
+        expected = '{"method":"GET","code":200}\n{"method":"POST","code":500}\n'
+        self.assertEqual(expected, self._run(['-SR', query], sample))
+
+    def test_stream_raw_input_raw_output(self):
+        sample = 'say "hi"\n'
+        self.assertEqual('say "hi"\n', self._run(['-SRr'], sample))
+
+    def test_stream_line_separator_in_string(self):
+        """
+        Test that input is split at newlines only, not at characters like
+        U+2028 that str.splitlines() also splits at
+        """
+        sample = '{"a": "x\u2028y"}\n'
+        self.assertEqual('{"a":"x\u2028y"}\n', self._run(['-S'], sample))
+        self.assertEqual('"x\u2028y"\n', self._run(['-SR', '(line[7:-2] for line in _)'], sample))
+
     def test_stream_hint(self):
         """
         Test that a query written for a dict gets a hint in streaming mode
