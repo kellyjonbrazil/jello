@@ -4036,6 +4036,22 @@ MyIterator()
                  'yield [first, rest, others]')
         self.assertEqual('[[1,[2,3],{"q":4}]]\n', self._run(['-c', query], '{"p": [1, 2, 3], "q": 4}'))
 
+    def test_nested_input_in_output(self):
+        """
+        Test that input objects placed inside a new dict, list or tuple keep
+        their values (#75: '{"Array": _}' printed {"Array":[{},{}]})
+        """
+        sample = '[{"k1":1},{"k2":2}]'
+        self.assertEqual('{"Array":[{"k1":1},{"k2":2}]}\n', self._run(['-c', '{"Array":_}'], sample))
+        self.assertEqual('{"Array":[{"k1":1},{"k2":2}]}\n', self._run(['-c', 'dict(Array=_)'], sample))
+        self.assertEqual('[[{"k1":1},{"k2":2}],{"k1":1}]\n', self._run(['-c', '[_, _[0]]'], sample))
+        self.assertEqual('{"x":[{"b":1},[{"b":1}]]}\n', self._run(['-c', '{"x": (_.a, [_.a])}'], '{"a":{"b":1}}'))
+        self.assertEqual('{"Array":[{"k1":1},{"k2":2}]}\n', self._run(['-l', '{"Array":_}'], sample))
+
+    def test_nested_input_in_stream_output(self):
+        sample = '{"a":{"b":1}}\n{"a":{"b":2}}\n'
+        self.assertEqual('{"x":{"b":1}}\n{"x":{"b":2}}\n', self._run(['-S', '({"x": o.a} for o in _)'], sample))
+
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))
