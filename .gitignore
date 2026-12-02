@@ -6,3 +6,4 @@ build/
 .github/
 _config.yml
 .vscode/
+.DS_Store

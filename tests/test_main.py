@@ -5,7 +5,9 @@ import sys
 import io
 import contextlib
 import copy
+import tempfile
 import unittest
+from unittest import mock
 from unittest.mock import patch
 import jello.cli
 from jello.lib import opts
@@ -34,6 +36,8 @@ class MyTests(unittest.TestCase):
         opts.keyword_color = None
         opts.number_color = None
         opts.string_color = None
+        opts.raw_input = None
+        opts.stream = None
 
         self.jc_a_output = '''{"name": "jc", "version": "1.9.3", "description": "jc cli output JSON conversion tool", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "parser_count": 50, "parsers": [{"name": "airport", "argument": "--airport", "version": "1.0", "description": "airport -I command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["darwin"], "magic_commands": ["airport -I"]}, {"name": "airport_s", "argument": "--airport-s", "version": "1.0", "description": "airport -s command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["darwin"], "magic_commands": ["airport -s"]}, {"name": "arp", "argument": "--arp", "version": "1.2", "description": "arp command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "aix", "freebsd", "darwin"], "magic_commands": ["arp"]}, {"name": "blkid", "argument": "--blkid", "version": "1.0", "description": "blkid command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["blkid"]}, {"name": "crontab", "argument": "--crontab", "version": "1.1", "description": "crontab command and file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"], "magic_commands": ["crontab"]}, {"name": "crontab_u", "argument": "--crontab-u", "version": "1.0", "description": "crontab file parser with user support", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"]}, {"name": "csv", "argument": "--csv", "version": "1.0", "description": "CSV file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "details": "Using the python standard csv library", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"]}, {"name": "df", "argument": "--df", "version": "1.1", "description": "df command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin"], "magic_commands": ["df"]}, {"name": "dig", "argument": "--dig", "version": "1.1", "description": "dig command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "aix", "freebsd", "darwin"], "magic_commands": ["dig"]}, {"name": "du", "argument": "--du", "version": "1.1", "description": "du command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"], "magic_commands": ["du"]}, {"name": "env", "argument": "--env", "version": "1.1", "description": "env command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"], "magic_commands": ["env"]}, {"name": "file", "argument": "--file", "version": "1.1", "description": "file command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "aix", "freebsd", "darwin"], "magic_commands": ["file"]}, {"name": "free", "argument": "--free", "version": "1.0", "description": "free command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["free"]}, {"name": "fstab", "argument": "--fstab", "version": "1.0", "description": "fstab file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"]}, {"name": "group", "argument": "--group", "version": "1.0", "description": "/etc/group file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"]}, {"name": "gshadow", "argument": "--gshadow", "version": "1.0", "description": "/etc/gshadow file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "aix", "freebsd"]}, {"name": "history", "argument": "--history", "version": "1.2", "description": "history command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "details": "Optimizations by https://github.com/philippeitis", "compatible": ["linux", "darwin", "cygwin", "aix", "freebsd"]}, {"name": "hosts", "argument": "--hosts", "version": "1.0", "description": "/etc/hosts file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"]}, {"name": "id", "argument": "--id", "version": "1.0", "description": "id command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"], "magic_commands": ["id"]}, {"name": "ifconfig", "argument": "--ifconfig", "version": "1.5", "description": "ifconfig command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "details": "Using ifconfig-parser package from https://github.com/KnightWhoSayNi/ifconfig-parser", "compatible": ["linux", "aix", "freebsd", "darwin"], "magic_commands": ["ifconfig"]}, {"name": "ini", "argument": "--ini", "version": "1.0", "description": "INI file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "details": "Using configparser from the standard library", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"]}, {"name": "iptables", "argument": "--iptables", "version": "1.1", "description": "iptables command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["iptables"]}, {"name": "jobs", "argument": "--jobs", "version": "1.0", "description": "jobs command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "aix", "freebsd"], "magic_commands": ["jobs"]}, {"name": "last", "argument": "--last", "version": "1.0", "description": "last and lastb command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"], "magic_commands": ["last", "lastb"]}, {"name": "ls", "argument": "--ls", "version": "1.3", "description": "ls command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "aix", "freebsd"], "magic_commands": ["ls"]}, {"name": "lsblk", "argument": "--lsblk", "version": "1.3", "description": "lsblk command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["lsblk"]}, {"name": "lsmod", "argument": "--lsmod", "version": "1.1", "description": "lsmod command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["lsmod"]}, {"name": "lsof", "argument": "--lsof", "version": "1.0", "description": "lsof command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["lsof"]}, {"name": "mount", "argument": "--mount", "version": "1.1", "description": "mount command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin"], "magic_commands": ["mount"]}, {"name": "netstat", "argument": "--netstat", "version": "1.2", "description": "netstat command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["netstat"]}, {"name": "ntpq", "argument": "--ntpq", "version": "1.0", "description": "ntpq -p command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["ntpq"]}, {"name": "passwd", "argument": "--passwd", "version": "1.0", "description": "/etc/passwd file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"]}, {"name": "pip_list", "argument": "--pip-list", "version": "1.0", "description": "pip list command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"], "magic_commands": ["pip list", "pip3 list"]}, {"name": "pip_show", "argument": "--pip-show", "version": "1.0", "description": "pip show command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"], "magic_commands": ["pip show", "pip3 show"]}, {"name": "ps", "argument": "--ps", "version": "1.1", "description": "ps command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "aix", "freebsd"], "magic_commands": ["ps"]}, {"name": "route", "argument": "--route", "version": "1.0", "description": "route command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["route"]}, {"name": "shadow", "argument": "--shadow", "version": "1.0", "description": "/etc/shadow file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "aix", "freebsd"]}, {"name": "ss", "argument": "--ss", "version": "1.0", "description": "ss command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["ss"]}, {"name": "stat", "argument": "--stat", "version": "1.0", "description": "stat command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["stat"]}, {"name": "systemctl", "argument": "--systemctl", "version": "1.0", "description": "systemctl command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["systemctl"]}, {"name": "systemctl_lj", "argument": "--systemctl-lj", "version": "1.0", "description": "systemctl list-jobs command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["systemctl list-jobs"]}, {"name": "systemctl_ls", "argument": "--systemctl-ls", "version": "1.0", "description": "systemctl list-sockets command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["systemctl list-sockets"]}, {"name": "systemctl_luf", "argument": "--systemctl-luf", "version": "1.0", "description": "systemctl list-unit-files command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["systemctl list-unit-files"]}, {"name": "timedatectl", "argument": "--timedatectl", "version": "1.0", "description": "timedatectl status command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux"], "magic_commands": ["timedatectl", "timedatectl status"]}, {"name": "uname", "argument": "--uname", "version": "1.1", "description": "uname -a command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin"], "magic_commands": ["uname"]}, {"name": "uptime", "argument": "--uptime", "version": "1.0", "description": "uptime command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "aix", "freebsd"], "magic_commands": ["uptime"]}, {"name": "w", "argument": "--w", "version": "1.0", "description": "w command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "aix", "freebsd"], "magic_commands": ["w"]}, {"name": "who", "argument": "--who", "version": "1.0", "description": "who command parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "compatible": ["linux", "darwin", "cygwin", "aix", "freebsd"], "magic_commands": ["who"]}, {"name": "xml", "argument": "--xml", "version": "1.0", "description": "XML file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "details": "Using the xmltodict library at https://github.com/martinblech/xmltodict", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"]}, {"name": "yaml", "argument": "--yaml", "version": "1.0", "description": "YAML file parser", "author": "Kelly Brazil", "author_email": "kellyjonbrazil@gmail.com", "details": "Using the ruamel.yaml library at https://pypi.org/project/ruamel.yaml", "compatible": ["linux", "darwin", "cygwin", "win32", "aix", "freebsd"]}]}'''
 
@@ -3698,6 +3702,50 @@ foods = set(f.name for f in _.foods)
         self.assertEqual(f.getvalue(), expected)
 
 
+    def test_yield(self):
+        sample = '''[1, 2, 3, 4]'''
+        query = '''\
+for i in _:
+  yield i
+'''
+        expected = '''[
+  1,
+  2,
+  3,
+  4
+]
+'''
+
+        f = io.StringIO()
+        with contextlib.redirect_stdout(f):
+            testargs = ['jello', query]
+            with patch.object(sys, 'argv', testargs):
+                _ = jello.cli.main(data=sample)
+        self.assertEqual(f.getvalue(), expected)
+
+
+    def test_yield_from(self):
+        sample = '''[[1, 2], [3, 4]]'''
+        query = '''\
+for l in _:
+  yield from l
+'''
+        expected = '''[
+  1,
+  2,
+  3,
+  4
+]
+'''
+
+        f = io.StringIO()
+        with contextlib.redirect_stdout(f):
+            testargs = ['jello', query]
+            with patch.object(sys, 'argv', testargs):
+                _ = jello.cli.main(data=sample)
+        self.assertEqual(f.getvalue(), expected)
+
+
     def test_initialization_file(self):
 
         # patch read_file function to mock initialization file
@@ -3740,7 +3788,7 @@ foods = set(f.name for f in _.foods)
 
         # patch read_file function to mock initialization file
         old_read_file = copy.copy(jello.cli.read_file)
-        jello.cli.read_file = lambda x: '''{"a": "hello world"}'''
+        jello.lib.read_file = lambda x: '''{"a": "hello world"}'''
 
         sample = ''
         expected = '"hello world"\n'
@@ -3751,7 +3799,7 @@ foods = set(f.name for f in _.foods)
             with patch.object(sys, 'argv', testargs):
                 _ = jello.cli.main(data=sample)
 
-        jello.cli.read_file = old_read_file
+        jello.lib.read_file = old_read_file
         self.assertEqual(f.getvalue(), expected)
 
 
@@ -3769,6 +3817,247 @@ foods = set(f.name for f in _.foods)
                 _ = jello.cli.main(data=sample)
 
         self.assertEqual(f.getvalue(), expected)
+
+
+    def test_lines_generator(self):
+        """
+        Test that -l prints each item of a generator result on its own line
+        """
+        query = 'yield {"k":1,"v":10}\nyield {"k":2,"v":20}'
+        expected = '{"k":1,"v":10}\n{"k":2,"v":20}\n'
+        self.assertEqual(expected, self._run(['-l', query], ''))
+
+    def test_lines_iterator(self):
+        query = '''\
+class MyIterator:
+  def __init__(self):
+    self.vals = [{"k":1,"v":10},{"k":2,"v":20}]
+    self.index = 0
+
+  def __iter__(self):
+    return self
+
+  def __next__(self):
+    if self.index >= len(self.vals):
+      raise StopIteration
+    val = self.vals[self.index]
+    self.index += 1
+    return val
+
+MyIterator()
+'''
+        expected = '{"k":1,"v":10}\n{"k":2,"v":20}\n'
+        self.assertEqual(expected, self._run(['-l', query], ''))
+
+    def test_generator_without_lines(self):
+        """
+        Test that a generator result without -l or -S is printed as a JSON array
+        """
+        query = 'yield 1\nyield 2'
+        self.assertEqual('[1,2]\n', self._run(['-c', query], ''))
+
+    def test_stream(self):
+        """
+        Test that -S reads JSON Lines one at a time and prints them the same way
+        """
+        sample = '{"k":1,"v":10}\n{"k":2,"v":20}\n'
+        self.assertEqual(sample, self._run(['-S'], sample))
+
+    def test_stream_query(self):
+        sample = '{"k":1,"v":10}\n{"k":2,"v":20}\n'
+        query = 'for x in _:\n    if x.k > 1:\n        yield x.v'
+        self.assertEqual('20\n', self._run(['-S', query], sample))
+
+    def test_stream_list_result(self):
+        sample = '{"k":1}\n{"k":2}\n'
+        self.assertEqual('1\n2\n', self._run(['-S', '[x.k for x in _]'], sample))
+
+    def test_stream_dict_and_scalar_result(self):
+        """
+        Test that -S prints a result that is not a list or iterator once, as a line
+        """
+        sample = '{"k":1}\n{"k":2}\n'
+        self.assertEqual('{"n":3}\n', self._run(['-S', '{"n": sum(x.k for x in _)}'], sample))
+        self.assertEqual('3\n', self._run(['-S', 'sum(x.k for x in _)'], sample))
+
+    def test_stream_nulls_and_lists(self):
+        """
+        Test that -S prints items like -l: null as an empty line unless -n,
+        a list item as one compact line
+        """
+        sample = '[null, [1, 2], "q"]\n'
+        query = 'yield from next(_)'
+        self.assertEqual('\n[1,2]\n"q"\n', self._run(['-S', query], sample))
+        self.assertEqual('null\n[1,2]\n"q"\n', self._run(['-Sn', query], sample))
+
+    def test_stream_strings_are_json(self):
+        """
+        Test that -S output strings are valid JSON, and raw with -r
+        """
+        sample = '{"s": "x\\"y\\tz\\\\"}\n'
+        self.assertEqual('"x\\"y\\tz\\\\"\n', self._run(['-S', '(x.s for x in _)'], sample))
+        self.assertEqual('x"y\tz\\\n', self._run(['-Sr', '(x.s for x in _)'], sample))
+
+    def test_stream_schema(self):
+        """
+        Test that -S -s prints the same schema as -s for the whole list
+        """
+        sample = '{"a":1,"b":[true]}\n{"a":2}\n'
+        self.assertEqual(self._run(['-s'], sample), self._run(['-Ss'], sample))
+        self.assertEqual(self._run(['-st'], sample), self._run(['-Sst'], sample))
+
+    def test_stream_raw_input(self):
+        """
+        Test that -S -R provides each line as a string, without its line
+        ending, keeping blank lines and lines that look like JSON
+        """
+        sample = 'alpha\r\n\n{"a": 1}\nlast'
+        expected = '"alpha"\n""\n"{\\"a\\": 1}"\n"last"\n'
+        self.assertEqual(expected, self._run(['-SR'], sample))
+
+    def test_stream_raw_input_query(self):
+        sample = 'GET /a 200\nPOST /b 500\n'
+        query = 'for line in _:\n    m, p, c = line.split()\n    yield {"method": m, "code": int(c)}'
+        expected = '{"method":"GET","code":200}\n{"method":"POST","code":500}\n'
+        self.assertEqual(expected, self._run(['-SR', query], sample))
+
+    def test_stream_raw_input_raw_output(self):
+        sample = 'say "hi"\n'
+        self.assertEqual('say "hi"\n', self._run(['-SRr'], sample))
+
+    def test_stream_line_separator_in_string(self):
+        """
+        Test that input is split at newlines only, not at characters like
+        U+2028 that str.splitlines() also splits at
+        """
+        sample = '{"a": "x\u2028y"}\n'
+        self.assertEqual('{"a":"x\u2028y"}\n', self._run(['-S'], sample))
+        self.assertEqual('"x\u2028y"\n', self._run(['-SR', '(line[7:-2] for line in _)'], sample))
+
+    def _files(self, *contents):
+        """Write each string to a temporary file and return the paths."""
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        paths = []
+        for i, content in enumerate(contents):
+            path = os.path.join(tmpdir.name, f'data{i}.json')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(content)
+            paths.append(path)
+        return paths
+
+    def test_data_files_all_read(self):
+        """
+        Test that every argument after -f is a data file, with and without -S
+        """
+        paths = self._files('{"f":1}\n', '{"g":2}\n{"g":3}\n')
+        self.assertEqual('[{"f":1},{"g":2},{"g":3}]\n', self._run(['-c', '-f'] + paths, None))
+        self.assertEqual('{"f":1}\n{"g":2}\n{"g":3}\n', self._run(['-S', '-f'] + paths, None))
+
+    def test_data_files_replace_stdin(self):
+        """
+        Test that -f files replace STDIN, which is not read
+        """
+        paths = self._files('{"f":1}\n')
+        stdin = mock.Mock()
+        stdin.isatty.return_value = False
+        with patch.object(sys, 'stdin', stdin):
+            self.assertEqual('{"f":1}\n', self._run(['-c', '-f'] + paths, None))
+            self.assertEqual('{"f":1}\n', self._run(['-S', '-f'] + paths, None))
+        # a Mock can't be iterated, so streaming from it would have failed too
+        stdin.read.assert_not_called()
+
+    def test_raw_data_file(self):
+        """
+        Test that -R with -f has no extra leading newline
+        """
+        paths = self._files('not json\n')
+        self.assertEqual('"not json"\n', self._run(['-R', '-f'] + paths, None))
+
+    def test_missing_data_file(self):
+        for args in (['-f'], ['-S', '-f']):
+            f_err = io.StringIO()
+            with contextlib.redirect_stderr(f_err), self.assertRaises(SystemExit):
+                self._run(args + ['/nonexistent/jello-test.json'], None)
+            self.assertIn('jello:  Issue reading data file:', f_err.getvalue())
+
+    def test_stream_error_hides_iterators(self):
+        """
+        Test that error details don't show the repr of streaming input or results
+        """
+        f_err = io.StringIO()
+        with contextlib.redirect_stderr(f_err), self.assertRaises(SystemExit):
+            self._run(['-S', '(1/0 for x in _)'], '{"a":1}\n')
+        self.assertIn('ZeroDivisionError', f_err.getvalue())
+        self.assertNotIn('object at 0x', f_err.getvalue())
+
+    def test_stream_hint(self):
+        """
+        Test that a query written for a dict gets a hint in streaming mode
+        """
+        f_err = io.StringIO()
+        with contextlib.redirect_stderr(f_err), self.assertRaises(SystemExit):
+            self._run(['-S', '_.a'], '{"a":1}\n')
+        self.assertIn("'generator' object has no attribute 'a'", f_err.getvalue())
+        self.assertIn('Hint:', f_err.getvalue())
+
+    def _run(self, args, data):
+        f = io.StringIO()
+        with contextlib.redirect_stdout(f):
+            with patch.object(sys, 'argv', ['jello'] + args):
+                jello.cli.main(data=data)
+        return f.getvalue()
+
+    def test_reassign_underscore(self):
+        """
+        Test that the query can still reassign _ (e.g. _ = yaml.safe_load(_) in the README)
+        """
+        self.assertEqual('1\n', self._run(['_ = _.foo\n_.bar'], '{"foo": {"bar": 1}}'))
+
+    def test_reassign_underscore_in_generator(self):
+        """
+        Test that a query using yield can also reassign _
+        """
+        query = '_ = _.foo\nfor x in _:\n    yield x * 10'
+        self.assertEqual('[10,20]\n', self._run(['-c', query], '{"foo": [1, 2]}'))
+
+    def test_import_star(self):
+        """
+        Test that a query without yield or return can still use import *
+        """
+        self.assertEqual('2.0\n', self._run(['from math import *\nsqrt(_.a)'], '{"a": 4}'))
+
+    def test_match_captures_in_generator(self):
+        """
+        Test that names bound by match/case can be used in a query with yield
+        """
+        query = ('match _.p:\n    case [first, *rest]:\n        pass\n'
+                 'match _.toDict():\n    case {"p": p, **others}:\n        pass\n'
+                 'yield [first, rest, others]')
+        self.assertEqual('[[1,[2,3],{"q":4}]]\n', self._run(['-c', query], '{"p": [1, 2, 3], "q": 4}'))
+
+    def test_nested_input_in_output(self):
+        """
+        Test that input objects placed inside a new dict, list or tuple keep
+        their values (#75: '{"Array": _}' printed {"Array":[{},{}]})
+        """
+        sample = '[{"k1":1},{"k2":2}]'
+        self.assertEqual('{"Array":[{"k1":1},{"k2":2}]}\n', self._run(['-c', '{"Array":_}'], sample))
+        self.assertEqual('{"Array":[{"k1":1},{"k2":2}]}\n', self._run(['-c', 'dict(Array=_)'], sample))
+        self.assertEqual('[[{"k1":1},{"k2":2}],{"k1":1}]\n', self._run(['-c', '[_, _[0]]'], sample))
+        self.assertEqual('{"x":[{"b":1},[{"b":1}]]}\n', self._run(['-c', '{"x": (_.a, [_.a])}'], '{"a":{"b":1}}'))
+        self.assertEqual('{"Array":[{"k1":1},{"k2":2}]}\n', self._run(['-l', '{"Array":_}'], sample))
+
+    def test_nested_input_in_stream_output(self):
+        sample = '{"a":{"b":1}}\n{"a":{"b":2}}\n'
+        self.assertEqual('{"x":{"b":1}}\n{"x":{"b":2}}\n', self._run(['-S', '({"x": o.a} for o in _)'], sample))
+
+    def test_return_early(self):
+        query = 'if _.a > 1:\n    return "big"\n"small"'
+        self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))
+
+    def test_add_to_scope(self):
+        self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
 
 
 if __name__ == '__main__':

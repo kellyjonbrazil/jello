@@ -1,4 +1,4 @@
-.TH jello 1 2025-05-29 1.6.1 "Jello JSON Filter"
+.TH jello 1 2026-12-01 2.0.0 "Jello JSON Filter"
 .SH NAME
 Jello \- Filter JSON and JSON Lines data with Python syntax
 .SH SYNOPSIS
@@ -12,6 +12,8 @@ automatically slurped into a list of dictionaries) and are available as
 the variable `\fB_\fP`.
 Processed data can be output as JSON, JSON Lines, bash array lines, or a
 grep-able schema.
+Large or never-ending JSON Lines input can be processed one line at a time
+in streaming mode (\fB-S\fP).
 .PP
 
 .SH USAGE
@@ -41,6 +43,15 @@ Note: Reserved key names that cannot be accessed using dot notation can
 be accessed via standard python dictionary notation.
 (e.g.
 _.foo[\[dq]get\[dq]] instead of _.foo.get)
+.RE
+.RS
+.PP
+Security note: A query is Python code, and jello runs it with the full power
+of Python: it can import modules, read and write files, and run other
+programs. The same goes for the \fB.jelloconf.py\fP file. Treat a query like
+any Python script, and don't run queries from untrusted sources. The input
+data itself is only parsed as JSON (or read as text with \fB-R\fP), never run
+as code.
 .RE
 .PP
 A simple query:
@@ -78,7 +89,7 @@ $ jello _.foo -f data.json
 .IP
 \fB-i\fP initialize environment with a custom config file
 .IP
-\fB-l\fP lines output (suitable for bash array assignment)
+\fB-l\fP lines output (suitable for bash array assignment). A generator result is printed as it is produced
 .IP
 \fB-m\fP monochrome output
 .IP
@@ -88,9 +99,11 @@ $ jello _.foo -f data.json
 .IP
 \fB-r\fP raw output of selected strings (no quotes)
 .IP
-\fB-R\fP raw string input (don't auto convert input to dict/list)
+\fB-R\fP raw string input (don't auto convert input to dict/list). With \fB-S\fP, each line is a string
 .IP
 \fB-s\fP print the JSON schema in grep-able format
+.IP
+\fB-S\fP streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see \fBStreaming JSON Lines\fP)
 .IP
 \fB-t\fP print type annotations in schema view
 .IP
@@ -184,6 +197,121 @@ done < <(cat data.json | jello -rl _.foo)
 
 .fi
 .PP
+.SS Streaming JSON Lines
+.PP
+Normally jello reads all of the input before running the query. With the
+\fB-S\fP option, jello runs in streaming mode: JSON Lines input from
+\fBSTDIN\fP or \fB-f\fP files is read one line at a time, and `\fB_\fP` is an
+iterator over the input values instead of a list. Each item of a list or
+iterator result is printed as a line as soon as it is produced, in the same
+format as \fB-l\fP. This keeps memory use low for large files and works with
+never-ending input like \fBtail -f\fP.
+.PP
+Given hosts.jsonl:
+.IP
+.nf
+
+{\[dq]name\[dq]:\[dq]web1\[dq],\[dq]status\[dq]:\[dq]up\[dq],\[dq]cpu\[dq]:12}
+{\[dq]name\[dq]:\[dq]db1\[dq],\[dq]status\[dq]:\[dq]down\[dq],\[dq]cpu\[dq]:0}
+{\[dq]name\[dq]:\[dq]web2\[dq],\[dq]status\[dq]:\[dq]up\[dq],\[dq]cpu\[dq]:87}
+
+.fi
+.PP
+With no query, each value is printed back out:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -S
+{\[dq]name\[dq]:\[dq]web1\[dq],\[dq]status\[dq]:\[dq]up\[dq],\[dq]cpu\[dq]:12}
+{\[dq]name\[dq]:\[dq]db1\[dq],\[dq]status\[dq]:\[dq]down\[dq],\[dq]cpu\[dq]:0}
+{\[dq]name\[dq]:\[dq]web2\[dq],\[dq]status\[dq]:\[dq]up\[dq],\[dq]cpu\[dq]:87}
+
+.fi
+.PP
+Since `\fB_\fP` is an iterator, loop over it with a generator expression:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -S \[aq](x.name for x in _ if x.status == \[dq]up\[dq])\[aq]
+\[dq]web1\[dq]
+\[dq]web2\[dq]
+
+.fi
+.PP
+or with a for loop that uses yield to output each result:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -S \[aq]\e
+for host in _:
+    if host.cpu > 50:
+        yield {\[dq]name\[dq]: host.name, \[dq]alert\[dq]: \[dq]high cpu\[dq]}\[aq]
+{\[dq]name\[dq]:\[dq]web2\[dq],\[dq]alert\[dq]:\[dq]high cpu\[dq]}
+
+.fi
+.PP
+A result that is not a list or iterator is printed once:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -S \[aq]{\[dq]up\[dq]: sum(1 for x in _ if x.status == \[dq]up\[dq])}\[aq]
+{\[dq]up\[dq]:2}
+
+.fi
+.PP
+Streaming output is always compact (one value per line). The \fB-r\fP and
+\fB-n\fP options work as they do with \fB-l\fP, and \fB-s\fP prints the same
+schema as it would for the whole list (\fB_[0]\fP, \fB_[1]\fP, etc.), one item
+at a time.
+.PP
+With \fB-R\fP, each input line is a string instead of being parsed as JSON
+(without its line ending; blank lines are kept). This turns jello into a
+line-by-line text processor, for example to convert log lines to JSON Lines:
+.IP
+.nf
+
+$ cat access.log | jello -SR \[aq]\e
+for line in _:
+    method, path, code = line.split()
+    if int(code) >= 400:
+        yield {\[dq]method\[dq]: method, \[dq]path\[dq]: path, \[dq]code\[dq]: int(code)}\[aq]
+{\[dq]method\[dq]:\[dq]POST\[dq],\[dq]path\[dq]:\[dq]/login\[dq],\[dq]code\[dq]:500}
+{\[dq]method\[dq]:\[dq]GET\[dq],\[dq]path\[dq]:\[dq]/missing\[dq],\[dq]code\[dq]:404}
+
+.fi
+.RS
+.PP
+Note: Queries written for a dict or list, like \fB_.name\fP or \fB_[0]\fP, do
+not work in streaming mode because `\fB_\fP` is an iterator. jello prints a
+hint when this happens.
+.RE
+.SS Using yield and return in Queries
+.PP
+Any query, with or without \fB-S\fP, can use yield to output values one at a
+time, or return to output a value early. Without \fB-S\fP or \fB-l\fP, the
+yielded values are printed as a JSON array:
+.IP
+.nf
+
+$ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -c \[aq]\e
+for n in _.baz:
+    yield n * 10\[aq]
+[10,20,30]
+
+.fi
+.PP
+With \fB-l\fP they are printed as lines as they are produced:
+.IP
+.nf
+
+$ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -l \[aq]\e
+for n in _.baz:
+    yield n * 10\[aq]
+10
+20
+30
+
+.fi
 .SS Examples:
 .SS Printing the Grep-able Schema
 .IP
@@ -552,6 +680,6 @@ Kelly Brazil (kellyjonbrazil@gmail.com)
 https://github.com/kellyjonbrazil/jello
 
 .SH COPYRIGHT
-Copyright (c) 2020-2025 Kelly Brazil
+Copyright (c) 2020-2026 Kelly Brazil
 
 License: MIT License
