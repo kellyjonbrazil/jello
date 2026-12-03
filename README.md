@@ -75,7 +75,7 @@ jello '_["foo"]' -f data.json
 #### Options
 - `-c` compact print JSON output instead of pretty printing
 - `-C` force color output even when using pipes (overrides `-m` and the `NO_COLOR` env variable)
-- `-e` empty data (don't process data from STDIN or file)
+- `-e` empty data (don't process data from STDIN or file): `_` is an empty dict (an empty iterator with `-S`)
 - `-f` load input data from JSON file or JSON Lines files (must be the final option, if used)
 - `-i` initialize environment with a custom config file
 - `-l` lines output (suitable for bash array assignment). A generator result is printed as it is produced

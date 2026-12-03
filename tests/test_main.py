@@ -4163,16 +4163,22 @@ MyIterator()
         error = self._run_error(['-S'], '1' * 5000 + '\n')
         self.assertTrue(error.startswith('jello:  JSON Load Exception:  ValueError'), error)
 
+    # Where the recursion limit is hit depends on the Python build: from 3.14 the
+    # C JSON parser is limited by the stack size, so on some platforms the input
+    # loads and the error comes from the query or the output instead.
+    DEEP_ERROR = (r'^jello:  (JSON Load|Query|Output) Exception:  '
+                  r'(RecursionError|ValueError\s+.*nested too deeply)')
+
     def test_deep_input(self):
         """
         Test that input nested too deeply gives an error message, not a traceback
         """
         error = self._run_error([], '[' * 100000 + ']' * 100000)
-        self.assertTrue(error.startswith('jello:  JSON Load Exception:  RecursionError'), error)
+        self.assertRegex(error, self.DEEP_ERROR)
 
     def test_deep_input_stream(self):
         error = self._run_error(['-S'], '[' * 100000 + ']' * 100000 + '\n')
-        self.assertTrue(error.startswith('jello:  JSON Load Exception:  RecursionError'), error)
+        self.assertRegex(error, self.DEEP_ERROR)
 
     def test_circular_output(self):
         error = self._run_error(['a = []\na.append(a)\na'], '{}')
@@ -4378,6 +4384,23 @@ MyIterator()
     def test_output_repr_raw(self):
         query = 'import re\nre.match("a", "a")'
         self.assertEqual("<re.Match object; span=(0, 1), match='a'>\n", self._run(['-r', query], '{}'))
+
+    def test_empty_data(self):
+        """
+        Test that -e makes _ an empty dict (2.0.0 made it the string "{}")
+        """
+        self.assertEqual('{}\n', self._run(['-e', '_'], None))
+        self.assertEqual('{"x":1}\n', self._run(['-ec', '_.x = 1\n_'], None))
+
+    def test_empty_data_raw(self):
+        self.assertEqual('""\n', self._run(['-eR', '_'], None))
+
+    def test_empty_data_stream(self):
+        """
+        Test that -e with -S makes _ an empty iterator
+        """
+        self.assertEqual('', self._run(['-eS', '_'], None))
+        self.assertEqual('0\n1\n', self._run(['-eS', 'for i in range(2):\n    yield i'], None))
 
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
