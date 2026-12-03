@@ -4254,6 +4254,54 @@ MyIterator()
         query = 'from string import *\nyield ascii_lowercase[:3]'
         self.assertEqual('"abc"\n', self._run(['-l', query], '{}'))
 
+    def test_input_json_dumps(self):
+        """
+        Test that input objects work with json.dumps() in a query (it printed {})
+        """
+        self.assertEqual('"{\\"a\\": {\\"b\\": 1}}"\n', self._run(['import json\njson.dumps(_)'], '{"a": {"b": 1}}'))
+
+    def test_dot_notation_nested_lists(self):
+        """
+        Test dot notation on dicts inside nested lists
+        """
+        self.assertEqual('1\n', self._run(['_.a[0][0].b'], '{"a": [[{"b": 1}]]}'))
+        self.assertEqual('1\n', self._run(['_[0][0].b'], '[[{"b": 1}]]'))
+
+    def test_dot_notation_nested_lists_stream(self):
+        self.assertEqual('1\n2\n', self._run(['-S', '(x[0].b for x in _)'], '[{"b": 1}]\n[{"b": 2}]\n'))
+
+    def test_input_str(self):
+        self.assertEqual('"{\'y\': 2}"\n', self._run(['str(_.x)'], '{"x": {"y": 2}}'))
+
+    def test_input_former_dotmap_methods(self):
+        """
+        Test that keys named like DotMap's own methods work with dot notation
+        """
+        self.assertEqual('["e","n"]\n', self._run(['-c', '[_.empty, _.next]'], '{"empty": "e", "next": "n"}'))
+
+    def test_reserved_key_nested(self):
+        """
+        Test that the reserved key name hint is shown for a nested dict method
+        """
+        error = self._run_error(['{"x": _.items}'], '{"items": 1}')
+        self.assertIn('Reserved key name', error)
+        self.assertIn('_["items"]', error)
+
+    def test_function_output(self):
+        """
+        Test that a function result is not reported as a reserved key name
+        """
+        self.assertIn('Object of type builtin_function_or_method is not JSON serializable',
+                      self._run_error(['len'], '{}'))
+
+    def test_missing_key(self):
+        self.assertIn("'nope' is not a key", self._run_error(['_.nope'], '{}'))
+        self.assertEqual('0\n', self._run(['getattr(_, "nope", 0)'], '{}'))
+
+    def test_match_mapping_input(self):
+        query = 'match _:\n    case {"x": {"y": y}}:\n        pass\ny'
+        self.assertEqual('2\n', self._run([query], '{"x": {"y": 2}}'))
+
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))

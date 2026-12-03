@@ -10,6 +10,9 @@ jello changelog
 - Fix schema (`-s`) output for dict keys that are not strings (e.g. `{1: "a"}` crashed) or contain quotes, and label negative numbers and exponents as numbers with `-t`
 - Fix queries that end with a statement instead of an expression: the last statement now runs. A final assignment outputs the assigned variable, so `x = 1` then `x += 5` outputs 6 (it printed 5 without running the assignment), and a final `raise` raises the query's own exception. Any other final statement (`for`, `import`, `del`, ...) outputs null instead of failing with an AttributeError
 - `from module import *` now works in queries that use `yield` or `return`
+- Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory
+- Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works
+- Show the reserved key name hint (`_["items"]` instead of `_.items`) for nested results too, and not for functions such as `len`
 
 20261201 v2.0.0
 - Add streaming mode (`-S`): JSON Lines input is read one value at a time (`_` is an iterator) and list/iterator results are printed as JSON Lines as each item is produced. Based on the streaming work by Steven Pelley (#69)
