@@ -4052,6 +4052,28 @@ MyIterator()
         sample = '{"a":{"b":1}}\n{"a":{"b":2}}\n'
         self.assertEqual('{"x":{"b":1}}\n{"x":{"b":2}}\n', self._run(['-S', '({"x": o.a} for o in _)'], sample))
 
+    def test_set_output(self):
+        """
+        Test that sets are printed as JSON arrays, also when nested
+        """
+        sample = '[{"a":"x"},{"a":"y"},{"a":"x"}]'
+        self.assertEqual('["x"]\n', self._run(['-c', '{o.a for o in _ if o.a == "x"}'], sample))
+        self.assertEqual('[["x","y"]]\n', self._run(['-c', '[sorted(set(o.a for o in _))]'], sample))
+        self.assertEqual('[["x"]]\n', self._run(['-c', '[set(o.a for o in _ if o.a == "x")]'], sample))
+        self.assertEqual('[[1,"x"]]\n', self._run(['-c', '{(1, o.a) for o in _ if o.a == "x"}'], sample))
+        self.assertEqual('{"s":["x"]}\n', self._run(['-c', '{"s": frozenset(["x"])}'], sample))
+
+    def test_set_output_lines(self):
+        sample = '[{"a":"x"},{"a":"x"}]'
+        self.assertEqual('"x"\n', self._run(['-l', '{o.a for o in _}'], sample))
+
+    def test_set_output_stream(self):
+        self.assertEqual('"x"\n', self._run(['-S', '{o.a for o in _}'], '{"a":"x"}\n{"a":"x"}\n'))
+
+    def test_set_output_schema(self):
+        sample = '[{"a":"x"},{"a":"x"}]'
+        self.assertEqual('_ = [];\n_[0] = "x";\n', self._run(['-s', '{o.a for o in _}'], sample))
+
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))

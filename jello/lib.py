@@ -859,6 +859,7 @@ def _to_plain(value):
     Convert DotMaps anywhere in the output back to plain dicts, also when
     they are nested in dicts, lists or tuples the query built (#75). A DotMap
     keeps its data in an internal dict, so json.dumps() would print it as {}.
+    Sets become lists (in the set's own order), since JSON has no set type.
     """
     if isinstance(value, DotMap):
         return {k: _to_plain(v) for k, v in value.items()}
@@ -866,7 +867,7 @@ def _to_plain(value):
     if isinstance(value, dict):
         return {k: _to_plain(v) for k, v in value.items()}
 
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, (list, tuple, set, frozenset)):
         return [_to_plain(v) for v in value]
 
     return value
@@ -874,7 +875,7 @@ def _to_plain(value):
 
 def _convert_single_output(output):
     # convert output back to normal dict
-    if isinstance(output, (dict, list, tuple)):
+    if isinstance(output, (dict, list, tuple, set, frozenset)):
         return _to_plain(output)
 
     # if DotMap returns a bound function then we know it was a reserved attribute name

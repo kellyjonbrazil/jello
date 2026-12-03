@@ -1,5 +1,8 @@
 jello changelog
 
+20261202 v2.0.1
+- Print sets as JSON arrays instead of failing with "Object of type set is not JSON serializable", e.g. `[set(...)]` or `{x.name for x in _}`. The items are in the set's own order, so use `sorted()` for a stable order
+
 20261201 v2.0.0
 - Add streaming mode (`-S`): JSON Lines input is read one value at a time (`_` is an iterator) and list/iterator results are printed as JSON Lines as each item is produced. Based on the streaming work by Steven Pelley (#69)
 - Add raw line streaming (`-SR`): each input line is provided as a string
