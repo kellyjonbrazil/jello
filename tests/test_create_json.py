@@ -330,7 +330,7 @@ class MyTests(unittest.TestCase):
         Test "string with\nnewline char"
         """
         data_in = '"string with\nnewline char"'
-        expected = '""string with\\nnewline char""'
+        expected = '"\\"string with\\nnewline char\\""'
         self.assertEqual(self.json_out.create_json(data_in), expected)
 
     def test_string_r(self):
@@ -347,7 +347,7 @@ class MyTests(unittest.TestCase):
         Test "string with\nnewline char" -l
         """
         data_in = '"string with\nnewline char"'
-        expected = '""string with\\nnewline char""'
+        expected = '"\\"string with\\nnewline char\\""'
         opts.lines = True
         self.assertEqual(self.json_out.create_json(data_in), expected)
 
