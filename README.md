@@ -1,6 +1,7 @@
 [![Pypi](https://img.shields.io/pypi/v/jello.svg)](https://pypi.org/project/jello/)
 
 >See [Streaming with Jello](https://blog.kellybrazil.com/2026/12/01/streaming-with-jello-part-1/) for a tutorial on how to use the new streaming feature.
+>
 >Built on `jello`:
 >- [Jello Explorer](https://github.com/kellyjonbrazil/jellex) (aka `jellex`) interactive TUI
 >- `jello` [web demo](https://jello-web.onrender.com)
