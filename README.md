@@ -53,6 +53,8 @@ query file can be specified with `-q` to load the query from a file. Within the 
 
 The output is the value of the last line of the query. If the last line is an assignment, such as `x = 5` or `total += 1`, the output is the assigned variable. If it is another statement, such as a `for` loop or an `import`, the output is `null`.
 
+Values that JSON has no type for are converted when they are printed: tuples, sets, ranges, generators, `map()` and other iterators, dict views (`_.keys()`), and `deque` become arrays; other mappings such as `ChainMap` become objects; dates and times become ISO 8601 strings, and a `timedelta` its total seconds; `Decimal` and `Fraction` become numbers; `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, and IP addresses become strings; an `Enum` becomes its value, and a dataclass an object. NaN and Infinity become `null`. Anything else gives a "not JSON serializable" error.
+
 > Note: Reserved key names that cannot be accessed using dot notation can be accessed via standard python dictionary notation. (e.g. `_.foo["get"]` instead of `_.foo.get`)
 
 > Security note: A query is Python code, and jello runs it with the full power of Python: it can import modules, read and write files, and run other programs. The same goes for the `.jelloconf.py` file. Treat a query like any Python script, and don't run queries from untrusted sources. The input data itself is only parsed as JSON (or read as text with `-R`), never run as code.

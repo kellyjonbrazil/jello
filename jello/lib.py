@@ -244,6 +244,7 @@ class Json(JelloTheme):
         on a single line. Strings are JSON-escaped unless -r is used; null is
         an empty line unless -n is used, as with -l.
         """
+        entry = _native(entry)
         if _is_null(entry):
             return 'null' if opts.nulls else ''
 
@@ -254,6 +255,10 @@ class Json(JelloTheme):
         return _dumps(entry, separators=(',', ':'))
 
     def create_json(self, data):
+        data = _native(data)
+        if isinstance(data, tuple):
+            data = list(data)
+
         separators = None
         indent = 2
 
@@ -272,6 +277,7 @@ class Json(JelloTheme):
             else:
                 flat_list = ''
                 for entry in data:
+                    entry = _native(entry)
                     if _is_null(entry):
                         if opts.nulls:
                             flat_list += 'null\n'
@@ -309,10 +315,17 @@ class Json(JelloTheme):
             return _dumps(data)
 
  
+_JSON_TYPES = (dict, list, str, int, float, bool, type(None))
+
+
 def _json_default(obj):
     """
     json.dumps() calls this for objects it can't serialize itself. Returns
-    something it can, or raises TypeError.
+    something it can (which may be converted again), or raises TypeError.
+
+    A type is only checked if its module was imported (by the query or
+    .jelloconf.py): otherwise no object of that type can exist. This keeps
+    those modules out of jello's startup time.
     """
     if isinstance(obj, (set, frozenset)):
         return list(obj)
@@ -322,7 +335,78 @@ def _json_default(obj):
         raise ValueError(f'Reserved key name. Use bracket notation to access this key: '
                          f'_["{obj.__name__}"] instead of _.{obj.__name__}')
 
+    # lazy and other containers: generators, map, zip, range, deque, dict views, ...
+    if isinstance(obj, (collections.abc.Iterator, range, collections.deque, collections.abc.KeysView,
+                        collections.abc.ValuesView, collections.abc.ItemsView)):
+        return list(obj)
+
+    if isinstance(obj, collections.abc.Mapping):    # ChainMap, MappingProxyType, ...
+        return dict(obj)
+
+    if isinstance(obj, (bytes, bytearray, memoryview)):
+        try:
+            return bytes(obj).decode('utf-8')
+        except UnicodeDecodeError:
+            raise TypeError(f'Object of type {obj.__class__.__name__} is not UTF-8 text, so it is not '
+                            f'JSON serializable. Convert it first, e.g. with .hex()') from None
+
+    if isinstance(obj, complex):
+        return str(obj)
+
+    modules = sys.modules
+    if 'datetime' in modules:
+        datetime = modules['datetime']
+        if isinstance(obj, (datetime.date, datetime.time)):    # date includes datetime
+            return obj.isoformat()
+        if isinstance(obj, datetime.timedelta):
+            return obj.total_seconds()
+
+    if 'decimal' in modules and isinstance(obj, modules['decimal'].Decimal):
+        if not obj.is_finite():
+            return None
+        return int(obj) if obj == obj.to_integral_value() else float(obj)
+
+    if 'fractions' in modules and isinstance(obj, modules['fractions'].Fraction):
+        return obj.numerator if obj.denominator == 1 else float(obj)
+
+    if 'enum' in modules and isinstance(obj, modules['enum'].Enum):
+        return obj.value
+
+    if 'dataclasses' in modules:
+        dataclasses = modules['dataclasses']
+        if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+            return dataclasses.asdict(obj)
+
+    if 'uuid' in modules and isinstance(obj, modules['uuid'].UUID):
+        return str(obj)
+
+    if 'pathlib' in modules and isinstance(obj, modules['pathlib'].PurePath):
+        return str(obj)
+
+    if 'ipaddress' in modules:
+        ipaddress = modules['ipaddress']
+        if isinstance(obj, (ipaddress.IPv4Address, ipaddress.IPv6Address, ipaddress.IPv4Network,
+                            ipaddress.IPv6Network, ipaddress.IPv4Interface, ipaddress.IPv6Interface)):
+            return str(obj)
+
     raise TypeError(f'Object of type {obj.__class__.__name__} is not JSON serializable')
+
+
+def _native(value):
+    """
+    A value JSON can print, converted with _json_default() if needed (e.g. a
+    date becomes a string, so -r prints it without quotes). A value that
+    can't be converted is returned as is: printing it raises the error.
+    """
+    while not isinstance(value, _JSON_TYPES) and not isinstance(value, tuple):
+        try:
+            converted = _json_default(value)
+        except TypeError:
+            return value
+        if converted is value:
+            return value
+        value = converted
+    return value
 
 
 def _dumps(obj, **kwargs):
@@ -889,9 +973,10 @@ def _convert_output(output):
 
 def _plain(value):
     """
-    A copy of the output with tuples and sets as lists and NaN and Infinity
-    as None (null), at any depth. Used for schema output and for output
-    that contains NaN or Infinity.
+    A copy of the output with tuples, sets, and other types JSON can't
+    represent converted (see _json_default) and NaN and Infinity as None
+    (null), at any depth. Used for schema output and for output that
+    contains NaN or Infinity.
     """
     try:
         return _plain_value(value)
@@ -900,6 +985,7 @@ def _plain(value):
 
 
 def _plain_value(value):
+    value = _native(value)
     if isinstance(value, dict):
         return {k: _plain_value(v) for k, v in value.items()}
 
@@ -914,18 +1000,20 @@ def _plain_value(value):
 
 def _convert_single_output(output):
     """
-    Tuples and sets in the result become lists, so -l and -S print one line
-    per item. Nested values are converted when the output is printed.
+    Tuples, sets, ranges, dict views, ... in the result become lists, so -l
+    and -S print one line per item, and other types JSON can't represent are
+    converted (e.g. a date becomes a string, so -r prints it without
+    quotes). Nested values are converted when the output is printed.
     """
-    if isinstance(output, (tuple, set, frozenset)):
+    if isinstance(output, collections.abc.Iterator):
+        return output
+
+    output = _native(output)
+    if isinstance(output, tuple):
         return list(output)
 
     if isinstance(output, float) and not math.isfinite(output):
         return None
-
-    # _.items, _.keys, ... are dict methods: the key needs bracket notation
-    if isinstance(getattr(output, '__self__', None), dict):
-        _json_default(output)
 
     return output
 

@@ -4114,9 +4114,8 @@ MyIterator()
         Test that -l raises an error for a value JSON can't represent instead
         of skipping it
         """
-        query = 'import decimal\n[decimal.Decimal(1), 2, 3]'
-        error = self._run_error(['-l', query], '{}')
-        self.assertIn('Object of type Decimal is not JSON serializable', error)
+        error = self._run_error(['-l', '[object(), 2, 3]'], '{}')
+        self.assertIn('Object of type object is not JSON serializable', error)
 
     def test_nan_infinity_output(self):
         """
@@ -4301,6 +4300,77 @@ MyIterator()
     def test_match_mapping_input(self):
         query = 'match _:\n    case {"x": {"y": y}}:\n        pass\ny'
         self.assertEqual('2\n', self._run([query], '{"x": {"y": 2}}'))
+
+    def test_output_datetime(self):
+        """
+        Test that dates and times are printed as ISO 8601 strings, and a
+        timedelta as seconds
+        """
+        query = ('import datetime\n[datetime.datetime(2026, 12, 2, 10, 30), datetime.date(2026, 1, 1), '
+                 'datetime.time(9, 5), datetime.timedelta(hours=1, seconds=1)]')
+        self.assertEqual('["2026-12-02T10:30:00","2026-01-01","09:05:00",3601.0]\n', self._run(['-c', query], '{}'))
+
+    def test_output_numbers(self):
+        """
+        Test Decimal and Fraction as JSON numbers, and complex as a string
+        """
+        query = ('from decimal import Decimal\nfrom fractions import Fraction\n'
+                 '[Decimal("1.10"), Decimal("3"), Decimal("NaN"), Fraction(1, 4), Fraction(4, 2), 1+2j]')
+        self.assertEqual('[1.1,3,null,0.25,2,"(1+2j)"]\n', self._run(['-c', query], '{}'))
+
+    def test_output_bytes(self):
+        self.assertEqual('["ab","cd"]\n', self._run(['-c', '[b"ab", bytearray(b"cd")]'], '{}'))
+        self.assertIn('Convert it first, e.g. with .hex()', self._run_error(['b"\\xff"'], '{}'))
+
+    def test_output_containers(self):
+        """
+        Test lazy and other containers, at the top level and nested
+        """
+        query = ('import collections\n'
+                 '[range(2), {"m": map(str, [1, 2])}, {"g": (i for i in range(2))}, zip([1], [2]), '
+                 'collections.deque([3]), collections.ChainMap({"a": 1}), _.keys(), _.items()]')
+        expected = '[[0,1],{"m":["1","2"]},{"g":[0,1]},[[1,2]],[3],{"a":1},["x"],[["x",1]]]\n'
+        self.assertEqual(expected, self._run(['-c', query], '{"x": 1}'))
+
+    def test_output_container_lines(self):
+        """
+        Test that -l prints one line per item of a range or dict view
+        """
+        self.assertEqual('0\n1\n', self._run(['-l', 'range(2)'], '{}'))
+
+    def test_output_container_lines_keys(self):
+        self.assertEqual('"x"\n"y"\n', self._run(['-l', '_.keys()'], '{"x": 1, "y": 2}'))
+
+    def test_output_objects(self):
+        """
+        Test Enum, UUID, Path, IP addresses and dataclasses
+        """
+        query = ('import enum, uuid, pathlib, ipaddress, dataclasses\n'
+                 'class Color(enum.Enum):\n    RED = "r"\n'
+                 '@dataclasses.dataclass\nclass Point:\n    x: int\n    y: list\n'
+                 '[Color.RED, uuid.UUID(int=1), pathlib.PurePosixPath("/tmp/x"), '
+                 'ipaddress.ip_address("10.0.0.1"), ipaddress.ip_network("10.0.0.0/8"), Point(1, [2])]')
+        expected = '["r","00000000-0000-0000-0000-000000000001","/tmp/x","10.0.0.1","10.0.0.0/8",{"x":1,"y":[2]}]\n'
+        self.assertEqual(expected, self._run(['-c', query], '{}'))
+
+    def test_output_raw_converted(self):
+        """
+        Test that -r prints converted values without quotes
+        """
+        self.assertEqual('2026-12-02\n', self._run(['-r', 'import datetime\ndatetime.date(2026, 12, 2)'], '{}'))
+
+    def test_output_raw_lines_converted(self):
+        query = 'import datetime\n[datetime.date(2026, 12, 2), b"x"]'
+        self.assertEqual('2026-12-02\nx\n', self._run(['-lr', query], '{}'))
+
+    def test_output_schema_converted(self):
+        query = 'from decimal import Decimal\nimport datetime\n{"d": Decimal("1.5"), "t": datetime.date(2026, 1, 1)}'
+        output = self._run(['-st', query], '{}').splitlines()
+        self.assertEqual(['(object)', '(number)', '(string)'], [line.split('//')[1].strip() for line in output])
+
+    def test_output_unsupported(self):
+        self.assertIn('Object of type Match is not JSON serializable',
+                      self._run_error(['import re\nre.match("a", "a")'], '{}'))
 
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'

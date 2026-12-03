@@ -1247,18 +1247,26 @@ class MyTests(unittest.TestCase):
 
     def test_non_serializable(self):
         """
-        Test _.items()
+        Test an object JSON can't represent
         """
-        data_in = OrderedDict(foo='bar').items()
+        data_in = object()
         self.assertRaises(TypeError, self.json_out.create_json, data_in)
 
     def test_non_serializable_l(self):
         """
-        Test _.items() -l
+        Test an object JSON can't represent -l
         """
-        data_in = OrderedDict(foo='bar').items()
+        data_in = [object()]
         opts.lines = True
         self.assertRaises(TypeError, self.json_out.create_json, data_in)
+
+    def test_dict_view(self):
+        """
+        Test _.items()
+        """
+        data_in = OrderedDict(foo='bar').items()
+        opts.compact = True
+        self.assertEqual('[["foo","bar"]]', self.json_out.create_json(data_in))
 
 
 if __name__ == '__main__':
