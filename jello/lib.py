@@ -321,7 +321,10 @@ _JSON_TYPES = (dict, list, str, int, float, bool, type(None))
 def _json_default(obj):
     """
     json.dumps() calls this for objects it can't serialize itself. Returns
-    something it can (which may be converted again), or raises TypeError.
+    something it can (which may be converted again): a known type is
+    converted to its JSON equivalent, and any other object to its repr()
+    string. Raises ValueError for a dict method (_.items), which is almost
+    always a key that needs bracket notation.
 
     A type is only checked if its module was imported (by the query or
     .jelloconf.py): otherwise no object of that type can exist. This keeps
@@ -347,8 +350,7 @@ def _json_default(obj):
         try:
             return bytes(obj).decode('utf-8')
         except UnicodeDecodeError:
-            raise TypeError(f'Object of type {obj.__class__.__name__} is not UTF-8 text, so it is not '
-                            f'JSON serializable. Convert it first, e.g. with .hex()') from None
+            return repr(obj)    # e.g. "b'\\xff'"
 
     if isinstance(obj, complex):
         return str(obj)
@@ -389,23 +391,17 @@ def _json_default(obj):
                             ipaddress.IPv6Network, ipaddress.IPv4Interface, ipaddress.IPv6Interface)):
             return str(obj)
 
-    raise TypeError(f'Object of type {obj.__class__.__name__} is not JSON serializable')
+    # anything else is printed as its repr() string, e.g. "<re.Match object; span=(0, 1), match='a'>"
+    return repr(obj)
 
 
 def _native(value):
     """
     A value JSON can print, converted with _json_default() if needed (e.g. a
-    date becomes a string, so -r prints it without quotes). A value that
-    can't be converted is returned as is: printing it raises the error.
+    date becomes a string, so -r prints it without quotes).
     """
     while not isinstance(value, _JSON_TYPES) and not isinstance(value, tuple):
-        try:
-            converted = _json_default(value)
-        except TypeError:
-            return value
-        if converted is value:
-            return value
-        value = converted
+        value = _json_default(value)
     return value
 
 

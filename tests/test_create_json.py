@@ -1247,10 +1247,10 @@ class MyTests(unittest.TestCase):
 
     def test_non_serializable(self):
         """
-        Test an object JSON can't represent
+        Test an object JSON can't represent: printed as its repr()
         """
         data_in = object()
-        self.assertRaises(TypeError, self.json_out.create_json, data_in)
+        self.assertEqual(f'"{data_in!r}"', self.json_out.create_json(data_in))
 
     def test_non_serializable_l(self):
         """
@@ -1258,7 +1258,7 @@ class MyTests(unittest.TestCase):
         """
         data_in = [object()]
         opts.lines = True
-        self.assertRaises(TypeError, self.json_out.create_json, data_in)
+        self.assertEqual(f'"{data_in[0]!r}"', self.json_out.create_json(data_in))
 
     def test_dict_view(self):
         """

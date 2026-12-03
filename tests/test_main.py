@@ -4111,11 +4111,12 @@ MyIterator()
 
     def test_lines_unserializable(self):
         """
-        Test that -l raises an error for a value JSON can't represent instead
-        of skipping it
+        Test that -l prints a value JSON can't represent (as its repr())
+        instead of skipping it
         """
-        error = self._run_error(['-l', '[object(), 2, 3]'], '{}')
-        self.assertIn('Object of type object is not JSON serializable', error)
+        lines = self._run(['-l', '[object(), 2, 3]'], '{}').splitlines()
+        self.assertEqual(3, len(lines))
+        self.assertTrue(lines[0].startswith('"<object object at 0x'), lines)
 
     def test_nan_infinity_output(self):
         """
@@ -4290,8 +4291,7 @@ MyIterator()
         """
         Test that a function result is not reported as a reserved key name
         """
-        self.assertIn('Object of type builtin_function_or_method is not JSON serializable',
-                      self._run_error(['len'], '{}'))
+        self.assertEqual('"<built-in function len>"\n', self._run(['len'], '{}'))
 
     def test_missing_key(self):
         self.assertIn("'nope' is not a key", self._run_error(['_.nope'], '{}'))
@@ -4320,7 +4320,7 @@ MyIterator()
 
     def test_output_bytes(self):
         self.assertEqual('["ab","cd"]\n', self._run(['-c', '[b"ab", bytearray(b"cd")]'], '{}'))
-        self.assertIn('Convert it first, e.g. with .hex()', self._run_error(['b"\\xff"'], '{}'))
+        self.assertEqual('"b\'\\\\xff\'"\n', self._run(['b"\\xff"'], '{}'))
 
     def test_output_containers(self):
         """
@@ -4368,9 +4368,16 @@ MyIterator()
         output = self._run(['-st', query], '{}').splitlines()
         self.assertEqual(['(object)', '(number)', '(string)'], [line.split('//')[1].strip() for line in output])
 
-    def test_output_unsupported(self):
-        self.assertIn('Object of type Match is not JSON serializable',
-                      self._run_error(['import re\nre.match("a", "a")'], '{}'))
+    def test_output_repr(self):
+        """
+        Test that other objects are printed as their repr() string, also nested and with -r
+        """
+        query = 'import re\n{"m": re.match("a", "a")}'
+        self.assertEqual('{"m":"<re.Match object; span=(0, 1), match=\'a\'>"}\n', self._run(['-c', query], '{}'))
+
+    def test_output_repr_raw(self):
+        query = 'import re\nre.match("a", "a")'
+        self.assertEqual("<re.Match object; span=(0, 1), match='a'>\n", self._run(['-r', query], '{}'))
 
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
