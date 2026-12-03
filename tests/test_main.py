@@ -4163,16 +4163,22 @@ MyIterator()
         error = self._run_error(['-S'], '1' * 5000 + '\n')
         self.assertTrue(error.startswith('jello:  JSON Load Exception:  ValueError'), error)
 
+    # Where the recursion limit is hit depends on the Python build: from 3.14 the
+    # C JSON parser is limited by the stack size, so on some platforms the input
+    # loads and the error comes from the query or the output instead.
+    DEEP_ERROR = (r'^jello:  (JSON Load|Query|Output) Exception:  '
+                  r'(RecursionError|ValueError\s+.*nested too deeply)')
+
     def test_deep_input(self):
         """
         Test that input nested too deeply gives an error message, not a traceback
         """
         error = self._run_error([], '[' * 100000 + ']' * 100000)
-        self.assertTrue(error.startswith('jello:  JSON Load Exception:  RecursionError'), error)
+        self.assertRegex(error, self.DEEP_ERROR)
 
     def test_deep_input_stream(self):
         error = self._run_error(['-S'], '[' * 100000 + ']' * 100000 + '\n')
-        self.assertTrue(error.startswith('jello:  JSON Load Exception:  RecursionError'), error)
+        self.assertRegex(error, self.DEEP_ERROR)
 
     def test_circular_output(self):
         error = self._run_error(['a = []\na.append(a)\na'], '{}')
