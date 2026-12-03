@@ -321,7 +321,14 @@ def main(data=None, query='_'):
     # read all the file sources
     input_context_manager = contextlib.nullcontext()
     if opts.empty:
-        data = '{}'
+        # no input: _ is an empty dict as in 1.6.x, an empty iterator with
+        # -S (_ is always an iterator there), or an empty string with -R
+        if opts.stream:
+            data = iter(())
+        elif opts.raw_input:
+            data = ''
+        else:
+            data = {}
     elif opts.stream:
         data = lib.StreamingJsonInput(data, stdin, data_files, raw=opts.raw_input)
         input_context_manager = data

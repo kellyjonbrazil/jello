@@ -4379,6 +4379,23 @@ MyIterator()
         query = 'import re\nre.match("a", "a")'
         self.assertEqual("<re.Match object; span=(0, 1), match='a'>\n", self._run(['-r', query], '{}'))
 
+    def test_empty_data(self):
+        """
+        Test that -e makes _ an empty dict (2.0.0 made it the string "{}")
+        """
+        self.assertEqual('{}\n', self._run(['-e', '_'], None))
+        self.assertEqual('{"x":1}\n', self._run(['-ec', '_.x = 1\n_'], None))
+
+    def test_empty_data_raw(self):
+        self.assertEqual('""\n', self._run(['-eR', '_'], None))
+
+    def test_empty_data_stream(self):
+        """
+        Test that -e with -S makes _ an empty iterator
+        """
+        self.assertEqual('', self._run(['-eS', '_'], None))
+        self.assertEqual('0\n1\n', self._run(['-eS', 'for i in range(2):\n    yield i'], None))
+
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))
