@@ -3,7 +3,7 @@ jello changelog
 20261202 v2.0.1
 - Print sets as JSON arrays instead of failing with "Object of type set is not JSON serializable", e.g. `[set(...)]` or `{x.name for x in _}`. The items are in the set's own order, so use `sorted()` for a stable order
 - Fix string output that was not valid JSON: quotes, backslashes, and control characters in a string result, or in `-l` output, are now escaped (e.g. `"a\"b"` instead of `"a"b"`). `-r` output is unchanged
-- Fix `-l` silently skipping list items that JSON can't represent (e.g. `Decimal`). They now raise the same "not JSON serializable" error as the other output modes
+- Fix `-l` silently skipping list items that JSON can't represent directly (e.g. `Decimal`). They are now converted like in the other output modes
 - Print NaN and Infinity as `null`, since they are not valid JSON (from a query, or from input such as `1e400`)
 - Print lone surrogates (e.g. the valid JSON string `"\ud800"`) as JSON escapes instead of failing with a UnicodeEncodeError
 - Fix tracebacks for integers over 4300 digits and for input nested too deeply: they now print an error message. Circular references in the output are reported as such
@@ -13,6 +13,7 @@ jello changelog
 - Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory
 - Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works
 - Show the reserved key name hint (`_["items"]` instead of `_.items`) for nested results too, and not for functions such as `len`
+- Print more Python types as JSON instead of failing with "not JSON serializable": dict views (`_.keys()`, `_.items()`), `range`, `deque`, and iterators nested in the result become arrays; `ChainMap` and other mappings become objects; `datetime`, `date`, and `time` become ISO 8601 strings and `timedelta` its total seconds; `Decimal` and `Fraction` become numbers; `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, and IP addresses become strings; `Enum` becomes its value and a dataclass an object. Any other object is printed as its `repr()` string, e.g. `"<re.Match object; span=(0, 1), match='a'>"`. With `-r`, converted strings print without quotes
 
 20261201 v2.0.0
 - Add streaming mode (`-S`): JSON Lines input is read one value at a time (`_` is an iterator) and list/iterator results are printed as JSON Lines as each item is produced. Based on the streaming work by Steven Pelley (#69)
