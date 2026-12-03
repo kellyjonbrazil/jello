@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import os
+import subprocess
 import sys
 import io
 import contextlib
@@ -14,6 +15,7 @@ from jello.lib import opts
 
 
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(THIS_DIR)
 
 
 class MyTests(unittest.TestCase):
@@ -4073,6 +4075,129 @@ MyIterator()
     def test_set_output_schema(self):
         sample = '[{"a":"x"},{"a":"x"}]'
         self.assertEqual('_ = [];\n_[0] = "x";\n', self._run(['-s', '{o.a for o in _}'], sample))
+
+    def _run_error(self, args, data):
+        """Run jello where it should fail. Returns its error message."""
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+             patch.object(sys, 'argv', ['jello'] + args), self.assertRaises(SystemExit):
+            jello.cli.main(data=data)
+        return err.getvalue()
+
+    def test_string_output_escaped(self):
+        """
+        Test that string results are valid JSON: quotes, backslashes and
+        control characters are escaped, the same way in every mode
+        """
+        query = '"a\\"b\\\\c\\td\\x00"'
+        expected = '"a\\"b\\\\c\\td\\u0000"\n'
+        self.assertEqual(expected, self._run([query], '{}'))
+
+    def test_string_output_escaped_lines(self):
+        self.assertEqual('"a\\"b"\n"t\\tx"\n', self._run(['-l', '["a\\"b", "t\\tx"]'], '{}'))
+
+    def test_string_output_escaped_stream(self):
+        self.assertEqual('"a\\"b"\n', self._run(['-S', 'next(_)'], '"a\\"b"\n'))
+        self.assertEqual('"a\\"b"\n', self._run(['-S', '_'], '"a\\"b"\n'))
+
+    def test_string_output_raw(self):
+        """
+        Test that -r still prints strings as they are, with newlines as \n
+        """
+        self.assertEqual('a"b\\nc\td\n', self._run(['-r', '"a\\"b\\nc\\td"'], '{}'))
+
+    def test_string_output_raw_lines(self):
+        self.assertEqual('a"b\nn\\nl\n', self._run(['-lr', '["a\\"b", "n\\nl"]'], '{}'))
+
+    def test_lines_unserializable(self):
+        """
+        Test that -l raises an error for a value JSON can't represent instead
+        of skipping it
+        """
+        query = 'import decimal\n[decimal.Decimal(1), 2, 3]'
+        error = self._run_error(['-l', query], '{}')
+        self.assertIn('Object of type Decimal is not JSON serializable', error)
+
+    def test_nan_infinity_output(self):
+        """
+        Test that NaN and Infinity are printed as null, since they are not valid JSON
+        """
+        query = '[float("nan"), float("inf"), {"x": -float("inf")}, (float("nan"),)]'
+        self.assertEqual('[null,null,{"x":null},[null]]\n', self._run(['-c', query], '{}'))
+
+    def test_nan_infinity_single(self):
+        self.assertEqual('null\n', self._run(['-n', 'float("nan")'], '{}'))
+
+    def test_nan_infinity_input(self):
+        self.assertEqual('[null,null,1.5]\n', self._run(['-c'], '[1e400, NaN, 1.5]'))
+
+    def test_nan_infinity_stream(self):
+        self.assertEqual('{"a":null}\n', self._run(['-S'], '{"a":1e400}\n'))
+
+    def test_nan_infinity_schema(self):
+        self.assertEqual('_ = {};\n_.a = null;\n', self._run(['-s'], '{"a":-Infinity}'))
+
+    def test_lone_surrogate(self):
+        """
+        Test that a lone surrogate (valid in JSON) is printed as its JSON
+        escape, since it can't be encoded to UTF-8
+        """
+        for args, expected in ((['_'], '"\\ud800x"'), (['-r', '_'], '\\ud800x'),
+                               (['-S', '_'], '"\\ud800x"'), (['-s'], '_ = "\\ud800x";')):
+            result = subprocess.run([sys.executable, '-m', 'jello'] + args, input=b'"\\ud800x"',
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=REPO)
+            self.assertEqual(expected, result.stdout.decode('utf-8').strip(), (args, result.stderr))
+
+    def test_huge_int_output(self):
+        """
+        Test that an integer over 4300 digits gives an error message, not a traceback
+        """
+        self.assertIn('Exceeds the limit (4300 digits)', self._run_error(['10**5000'], '{}'))
+        self.assertIn('Exceeds the limit (4300 digits)', self._run_error(['[10**5000]'], '{}'))
+
+    def test_huge_int_input(self):
+        error = self._run_error([], '1' * 5000)
+        self.assertTrue(error.startswith('jello:  JSON Load Exception:  ValueError'), error)
+
+    def test_huge_int_input_stream(self):
+        error = self._run_error(['-S'], '1' * 5000 + '\n')
+        self.assertTrue(error.startswith('jello:  JSON Load Exception:  ValueError'), error)
+
+    def test_deep_input(self):
+        """
+        Test that input nested too deeply gives an error message, not a traceback
+        """
+        error = self._run_error([], '[' * 100000 + ']' * 100000)
+        self.assertTrue(error.startswith('jello:  JSON Load Exception:  RecursionError'), error)
+
+    def test_deep_input_stream(self):
+        error = self._run_error(['-S'], '[' * 100000 + ']' * 100000 + '\n')
+        self.assertTrue(error.startswith('jello:  JSON Load Exception:  RecursionError'), error)
+
+    def test_circular_output(self):
+        error = self._run_error(['a = []\na.append(a)\na'], '{}')
+        self.assertIn('Circular reference detected', error)
+
+    def test_schema_keys(self):
+        """
+        Test that schema keys are shown the way JSON prints them: non-string
+        keys as strings and special characters escaped
+        """
+        query = '{1: "a", None: 2, "a\\"b": 3, 1.5: 4, "ok": 5}'
+        expected = '_ = {};\n_["1"] = "a";\n_.null = 2;\n_["a\\"b"] = 3;\n_["1.5"] = 4;\n_.ok = 5;\n'
+        self.assertEqual(expected, self._run(['-s', query], '{}'))
+
+    def test_schema_bad_key(self):
+        self.assertIn('keys must be str, int, float, bool or None, not tuple',
+                      self._run_error(['-s', '{(1, 2): 1}'], '{}'))
+
+    def test_schema_number_types(self):
+        """
+        Test that -st labels negative numbers and exponents as numbers
+        """
+        output = self._run(['-st', '[-3, 2e-07, 1e+20, "12"]'], '{}').splitlines()
+        self.assertEqual(['(array)', '(number)', '(number)', '(number)', '(string)'],
+                         [line.split('//')[1].strip() for line in output])
 
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'

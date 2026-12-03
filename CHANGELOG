@@ -2,6 +2,12 @@ jello changelog
 
 20261202 v2.0.1
 - Print sets as JSON arrays instead of failing with "Object of type set is not JSON serializable", e.g. `[set(...)]` or `{x.name for x in _}`. The items are in the set's own order, so use `sorted()` for a stable order
+- Fix string output that was not valid JSON: quotes, backslashes and control characters in a string result, or in `-l` output, are now escaped (e.g. `"a\"b"` instead of `"a"b"`). `-r` output is unchanged
+- Fix `-l` silently skipping list items that JSON can't represent (e.g. `Decimal`). They now raise the same "not JSON serializable" error as the other output modes
+- Print NaN and Infinity as `null`, since they are not valid JSON (from a query, or from input such as `1e400`)
+- Print lone surrogates (e.g. the valid JSON string `"\ud800"`) as JSON escapes instead of failing with a UnicodeEncodeError
+- Fix tracebacks for integers over 4300 digits and for input nested too deeply: they now print an error message. Circular references in the output are reported as such
+- Fix schema (`-s`) output for dict keys that are not strings (e.g. `{1: "a"}` crashed) or contain quotes, and label negative numbers and exponents as numbers with `-t`
 
 20261201 v2.0.0
 - Add streaming mode (`-S`): JSON Lines input is read one value at a time (`_` is an iterator) and list/iterator results are printed as JSON Lines as each item is produced. Based on the streaming work by Steven Pelley (#69)
