@@ -8,6 +8,8 @@ jello changelog
 - Print lone surrogates (e.g. the valid JSON string `"\ud800"`) as JSON escapes instead of failing with a UnicodeEncodeError
 - Fix tracebacks for integers over 4300 digits and for input nested too deeply: they now print an error message. Circular references in the output are reported as such
 - Fix schema (`-s`) output for dict keys that are not strings (e.g. `{1: "a"}` crashed) or contain quotes, and label negative numbers and exponents as numbers with `-t`
+- Fix queries that end with a statement instead of an expression: the last statement now runs. A final assignment outputs the assigned variable, so `x = 1` then `x += 5` outputs 6 (it printed 5 without running the assignment), and a final `raise` raises the query's own exception. Any other final statement (`for`, `import`, `del`, ...) outputs null instead of failing with an AttributeError
+- `from module import *` now works in queries that use `yield` or `return`
 
 20261201 v2.0.0
 - Add streaming mode (`-S`): JSON Lines input is read one value at a time (`_` is an iterator) and list/iterator results are printed as JSON Lines as each item is produced. Based on the streaming work by Steven Pelley (#69)
