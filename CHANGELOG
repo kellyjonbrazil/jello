@@ -2,7 +2,7 @@ jello changelog
 
 20261202 v2.0.1
 - Print sets as JSON arrays instead of failing with "Object of type set is not JSON serializable", e.g. `[set(...)]` or `{x.name for x in _}`. The items are in the set's own order, so use `sorted()` for a stable order
-- Fix string output that was not valid JSON: quotes, backslashes and control characters in a string result, or in `-l` output, are now escaped (e.g. `"a\"b"` instead of `"a"b"`). `-r` output is unchanged
+- Fix string output that was not valid JSON: quotes, backslashes, and control characters in a string result, or in `-l` output, are now escaped (e.g. `"a\"b"` instead of `"a"b"`). `-r` output is unchanged
 - Fix `-l` silently skipping list items that JSON can't represent (e.g. `Decimal`). They now raise the same "not JSON serializable" error as the other output modes
 - Print NaN and Infinity as `null`, since they are not valid JSON (from a query, or from input such as `1e400`)
 - Print lone surrogates (e.g. the valid JSON string `"\ud800"`) as JSON escapes instead of failing with a UnicodeEncodeError
