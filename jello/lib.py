@@ -12,7 +12,7 @@ import re
 import shutil
 from keyword import iskeyword
 from textwrap import TextWrapper
-from jello.dotmap import DotMap
+from jello.dotdict import DotDict, to_dotdict
 
 # make pygments import optional
 try:
@@ -29,18 +29,9 @@ except Exception:
 
 
 def is_valid_variable_name(name: str) -> bool:
-    dict_methods = [
-        '__class__', '__class_getitem__', '__contains__', '__delattr__',
-        '__delitem__', '__dir__', '__eq__', '__format__', '__ge__',
-        '__getattribute__', '__getitem__', '__getstate__', '__gt__',
-        '__init__', '__init_subclass__', '__ior__', '__iter__', '__le__',
-        '__len__', '__lt__', '__ne__', '__new__', '__or__', '__reduce__',
-        '__reduce_ex__', '__repr__', '__reversed__', '__ror__', '__setattr__',
-        '__setitem__', '__sizeof__', '__str__', '__subclasshook__', 'clear',
-        'copy', 'fromkeys', 'get', 'items', 'keys', 'pop', 'popitem',
-        'setdefault', 'update', 'values'
-    ]
-    return name.isidentifier() and not iskeyword(name) and name not in dict_methods
+    """True if a key can be used with dot notation (_.name)."""
+    return (name.isidentifier() and not iskeyword(name) and not hasattr(DotDict, name)
+            and not (name.startswith('__') and name.endswith('__')))
 
 
 class opts:
@@ -160,7 +151,7 @@ class Schema(JelloTheme):
         return highlight(data, lexer, formatter)
 
     def create_schema(self, data, path='_'):
-        self._schema_gen(data, path=path)
+        self._schema_gen(_plain(data), path=path)
         myschema = '\n'.join(self._schema_list)
         # unsure if this is helpful, but trying to reduce memory footprint by clearing the list
         self._schema_list *= 0
@@ -184,7 +175,7 @@ class Schema(JelloTheme):
                 self._schema_gen(v, path=f'{path}{_schema_key(k)}')
 
         else:
-            self._schema_line(path, json.dumps(src, ensure_ascii=False), _schema_type(src))
+            self._schema_line(path, _dumps(src), _schema_type(src))
 
     def _schema_line(self, path, val, val_type):
         padding = ''
@@ -253,16 +244,14 @@ class Json(JelloTheme):
         on a single line. Strings are JSON-escaped unless -r is used; null is
         an empty line unless -n is used, as with -l.
         """
-        if entry is None:
+        if _is_null(entry):
             return 'null' if opts.nulls else ''
 
-        if isinstance(entry, str):
-            if opts.raw:
-                # replace \n with \\n so lines with newlines literally print the \n char
-                return entry.replace('\n', '\\n')
-            return json.dumps(entry, ensure_ascii=False)
+        if isinstance(entry, str) and opts.raw:
+            # replace \n with \\n so lines with newlines literally print the \n char
+            return entry.replace('\n', '\\n')
 
-        return json.dumps(entry, separators=(',', ':'), ensure_ascii=False)
+        return _dumps(entry, separators=(',', ':'))
 
     def create_json(self, data):
         separators = None
@@ -273,17 +262,17 @@ class Json(JelloTheme):
             indent = None
 
         if isinstance(data, dict):
-            return json.dumps(data, separators=separators, indent=indent, ensure_ascii=False)
+            return _dumps(data, separators=separators, indent=indent)
 
         if isinstance(data, list):
             if not opts.lines:
-                return json.dumps(data, separators=separators, indent=indent, ensure_ascii=False)
+                return _dumps(data, separators=separators, indent=indent)
 
             # print lines
             else:
                 flat_list = ''
                 for entry in data:
-                    if entry is None:
+                    if _is_null(entry):
                         if opts.nulls:
                             flat_list += 'null\n'
                         else:
@@ -295,7 +284,7 @@ class Json(JelloTheme):
 
                     else:
                         # raises TypeError for types JSON can't represent, instead of skipping them
-                        flat_list += json.dumps(entry, separators=separators, ensure_ascii=False) + '\n'
+                        flat_list += _dumps(entry, separators=separators) + '\n'
 
                 return flat_list.rstrip()
 
@@ -307,21 +296,53 @@ class Json(JelloTheme):
                 return ''
 
         elif isinstance(data, (bool, int, float)):
-            return json.dumps(data, ensure_ascii=False)
+            return _dumps(data)
 
         elif isinstance(data, str):
             if opts.raw:
                 # replace \n with \\n here so lines with newlines literally print the \n char
                 return data.replace('\n', '\\n')
-            return json.dumps(data, ensure_ascii=False)
+            return _dumps(data)
 
-        # only non-serializable types are left. Force an exception from json.dumps()
+        # other types: _dumps() converts them or raises TypeError
         else:
-            json.dumps(data)
-            # this code should not run, but just in case something slips by above
-            raise TypeError(f'Object is not JSON serializable')
+            return _dumps(data)
 
  
+def _json_default(obj):
+    """
+    json.dumps() calls this for objects it can't serialize itself. Returns
+    something it can, or raises TypeError.
+    """
+    if isinstance(obj, (set, frozenset)):
+        return list(obj)
+
+    # _.items, _.keys, ... are dict methods: the key needs bracket notation
+    if isinstance(getattr(obj, '__self__', None), dict):
+        raise ValueError(f'Reserved key name. Use bracket notation to access this key: '
+                         f'_["{obj.__name__}"] instead of _.{obj.__name__}')
+
+    raise TypeError(f'Object of type {obj.__class__.__name__} is not JSON serializable')
+
+
+def _dumps(obj, **kwargs):
+    """
+    json.dumps() for all output. NaN and Infinity are not valid JSON: they
+    are printed as null. Only output that contains them is converted again.
+    """
+    try:
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False, default=_json_default, **kwargs)
+    except ValueError as e:
+        if not str(e).startswith('Out of range float values'):
+            raise
+    return json.dumps(_plain(obj), ensure_ascii=False, allow_nan=False, default=_json_default, **kwargs)
+
+
+def _is_null(value):
+    """None, or a float JSON prints as null (NaN, Infinity)"""
+    return value is None or (isinstance(value, float) and not math.isfinite(value))
+
+
 def format_response(response):
     """
     Create and print schema or JSON/JSON-Lines/Lines.
@@ -866,22 +887,24 @@ def _convert_output(output):
     return convert_lazily()
 
 
-def _to_plain(value):
+def _plain(value):
     """
-    Convert DotMaps anywhere in the output back to plain dicts, also when
-    they are nested in dicts, lists or tuples the query built (#75). A DotMap
-    keeps its data in an internal dict, so json.dumps() would print it as {}.
-    Sets become lists (in the set's own order), since JSON has no set type.
-    NaN and Infinity become None (null), since JSON has no such numbers.
+    A copy of the output with tuples and sets as lists and NaN and Infinity
+    as None (null), at any depth. Used for schema output and for output
+    that contains NaN or Infinity.
     """
-    if isinstance(value, DotMap):
-        return {k: _to_plain(v) for k, v in value.items()}
+    try:
+        return _plain_value(value)
+    except RecursionError:
+        raise ValueError('Circular reference detected, or the output is nested too deeply') from None
 
+
+def _plain_value(value):
     if isinstance(value, dict):
-        return {k: _to_plain(v) for k, v in value.items()}
+        return {k: _plain_value(v) for k, v in value.items()}
 
     if isinstance(value, (list, tuple, set, frozenset)):
-        return [_to_plain(v) for v in value]
+        return [_plain_value(v) for v in value]
 
     if isinstance(value, float) and not math.isfinite(value):
         return None
@@ -890,19 +913,19 @@ def _to_plain(value):
 
 
 def _convert_single_output(output):
-    # convert output back to normal dict
-    if isinstance(output, (dict, list, tuple, set, frozenset)):
-        try:
-            return _to_plain(output)
-        except RecursionError:
-            raise ValueError('Circular reference detected, or the output is nested too deeply') from None
+    """
+    Tuples and sets in the result become lists, so -l and -S print one line
+    per item. Nested values are converted when the output is printed.
+    """
+    if isinstance(output, (tuple, set, frozenset)):
+        return list(output)
 
     if isinstance(output, float) and not math.isfinite(output):
         return None
 
-    # if DotMap returns a bound function then we know it was a reserved attribute name
-    if hasattr(output, '__self__'):
-        raise ValueError('Reserved key name. Use bracket notation to access this key.')
+    # _.items, _.keys, ... are dict methods: the key needs bracket notation
+    if isinstance(getattr(output, '__self__', None), dict):
+        _json_default(output)
 
     return output
 
@@ -911,21 +934,12 @@ def pyquery(data, query, add_to_scope=None):
     """Sets options and runs the user's query."""
     output = None
 
-    # read data into '_' variable
-    # if data is a list of dictionaries, then need to iterate through and convert all dictionaries to DotMap
-    if isinstance(data, list):
-        _ = [DotMap(i, _dynamic=False, _prevent_method_masking=True) if isinstance(i, dict)
-             else i for i in data]
-
-    elif isinstance(data, dict):
-        _ = DotMap(data, _dynamic=False, _prevent_method_masking=True)
-
-    elif isinstance(data, collections.abc.Iterator):
-        _ = (DotMap(i, _dynamic=False, _prevent_method_masking=True) if isinstance(i, dict)
-             else i for i in data)
-
+    # read data into '_' variable: every dict, at any depth, becomes a DotDict
+    # for dot notation
+    if isinstance(data, collections.abc.Iterator):
+        _ = (to_dotdict(i) for i in data)
     else:
-        _ = data
+        _ = to_dotdict(data)
 
     scope = _initialize_config_and_options(_, add_to_scope)
 
