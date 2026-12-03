@@ -37,6 +37,11 @@ be pretty printed.
 
 You can use dot notation or traditional python bracket notation to
 access key names.
+.PP
+The output is the value of the last line of the query. If the last line is
+an assignment, such as \fBx = 5\fP or \fBtotal += 1\fP, the output is the
+assigned variable. If it is another statement, such as a \fBfor\fP loop or an
+\fBimport\fP, the output is null.
 .RS
 .PP
 Note: Reserved key names that cannot be accessed using dot notation can

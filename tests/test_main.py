@@ -4199,6 +4199,61 @@ MyIterator()
         self.assertEqual(['(array)', '(number)', '(number)', '(number)', '(string)'],
                          [line.split('//')[1].strip() for line in output])
 
+    def test_tail_augmented_assignment(self):
+        """
+        Test that a query ending with an assignment runs it and outputs the
+        variable (x += 5 printed 5, the right-hand side, without running it)
+        """
+        self.assertEqual('6\n', self._run(['x = 1\nx += 5'], '{}'))
+
+    def test_tail_assignment(self):
+        self.assertEqual('5\n', self._run(['x = 5'], '{}'))
+        self.assertEqual('7\n', self._run(['a = b = 7'], '{}'))
+        self.assertEqual('3\n', self._run(['x: int = 3'], '{}'))
+        self.assertEqual('[1,2,3]\n', self._run(['-c', 'x, *y = 1, 2, 3'], '{}'))
+
+    def test_tail_assignment_target(self):
+        """
+        Test that a final item or attribute assignment outputs the assigned value
+        """
+        self.assertEqual('1\n', self._run(['d = {}\nd["k"] = 1'], '{}'))
+        self.assertEqual('2\n', self._run(['_.a = 2'], '{"a": 1}'))
+
+    def test_tail_statement(self):
+        """
+        Test that a query ending with another statement runs it and outputs null
+        """
+        self.assertEqual('0\n1\n\n', self._run(['for i in range(2):\n    print(i)'], '{}'))
+        self.assertEqual('null\n', self._run(['-n', 'import os'], '{}'))
+        self.assertEqual('null\n', self._run(['-n', 'x: int'], '{}'))
+        self.assertEqual('{}\n', self._run(['-c', 'del _.a\n_'], '{"a": 1}'))
+
+    def test_tail_statement_runs(self):
+        """
+        Test that the final statement runs: the query's own exception is raised
+        """
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+             patch.object(sys, 'argv', ['jello', 'x = 1\nraise ValueError("custom")']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        self.assertIn('ValueError', err.getvalue())
+        self.assertIn('custom', err.getvalue())
+
+    def test_tail_statement_function(self):
+        """
+        Test a final statement in a query that uses return or yield
+        """
+        self.assertEqual('5\n', self._run(['if _.a > 9:\n    return 0\nx = 5'], '{"a": 1}'))
+        self.assertEqual('[0,1]\n', self._run(['-c', 'for i in range(2):\n    yield i\ntotal = 5'], '{}'))
+
+    def test_star_import_in_function(self):
+        """
+        Test that `from module import *` works in a query that uses yield
+        """
+        query = 'from string import *\nyield ascii_lowercase[:3]'
+        self.assertEqual('"abc"\n', self._run(['-l', query], '{}'))
+
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))

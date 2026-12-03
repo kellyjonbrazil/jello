@@ -5,6 +5,7 @@ import os
 import sys
 import types
 import ast
+import copy
 import json
 import math
 import re
@@ -691,19 +692,49 @@ def _assigned_names(body):
     return sorted(names)
 
 
+def _tail_value(statement):
+    """
+    The result of a query that ends with a statement instead of an
+    expression: the target of a final assignment (x = ..., x += ...,
+    d["k"] = ..., x: int = ...), read back after the query runs, so `x += 5`
+    gives the new value. None (null) for any other statement (for, if, import,
+    del, ...). Returns an expression node.
+    """
+    target = None
+    if isinstance(statement, ast.Assign):
+        target = statement.targets[0]
+    elif isinstance(statement, ast.AugAssign) or (isinstance(statement, ast.AnnAssign) and statement.value):
+        target = statement.target
+
+    if target is None:
+        return ast.copy_location(ast.Constant(value=None), statement)
+
+    target = copy.deepcopy(target)
+    for node in ast.walk(target):
+        if hasattr(node, 'ctx'):
+            node.ctx = ast.Load()
+    return target
+
+
 def _compile_query(query):
     """
     Compile the user's query.
 
     Returns (code, last_expression). A query without top-level return, yield or
     yield from runs as before: `code` is exec'd in the scope and
-    `last_expression` (the final statement) is eval'd for the result.
+    `last_expression` is eval'd for the result. If the query ends with an
+    expression, `code` is the query without it and `last_expression` is that
+    expression. If it ends with a statement, `code` is the whole query and
+    `last_expression` comes from _tail_value().
 
     A query that uses them is wrapped in a function named "_jello_function"
     (`last_expression` is None): exec `code` in the scope, then call the
     function from the scope. The last statement, if an expression, is turned
-    into a return statement. If the function is a generator that value is the
-    StopIteration value and is discarded. The function declares every name
+    into a return statement; another final statement is followed by a return
+    of its _tail_value(). If the function is a generator that value is the
+    StopIteration value and is discarded. `from module import *` is only
+    allowed at module level, so top-level star imports are moved out of the
+    function, ahead of it. The function declares every name
     the query assigns as global, so the query sees the scope the same way an
     unwrapped query does (e.g. `_ = _.foo` still works).
     """
@@ -713,7 +744,11 @@ def _compile_query(query):
         raise ValueError('No query found.')
 
     if not _needs_function(body):
-        last = ast.Expression(body.pop().value)    # assumes last node is an expression
+        if isinstance(body[-1], ast.Expr):
+            last = ast.Expression(body.pop().value)
+        else:
+            last = ast.Expression(_tail_value(body[-1]))
+        ast.fix_missing_locations(last)
         return (compile(obj, '<string>', mode='exec'),
                 compile(last, '<string>', mode='eval'))
 
@@ -721,6 +756,12 @@ def _compile_query(query):
     if isinstance(last_statement, ast.Expr):
         body[-1] = ast.Return(value=last_statement.value)
         ast.copy_location(body[-1], last_statement)
+    elif not isinstance(last_statement, ast.Return):
+        body.append(ast.copy_location(ast.Return(value=_tail_value(last_statement)), last_statement))
+
+    star_imports = [node for node in body
+                    if isinstance(node, ast.ImportFrom) and any(alias.name == '*' for alias in node.names)]
+    body = [node for node in body if node not in star_imports]
 
     names = _assigned_names(body)
     if names:
@@ -741,7 +782,7 @@ def _compile_query(query):
         function_fields['type_params'] = []
     function_def = ast.FunctionDef(**function_fields)
     ast.copy_location(function_def, body[0])
-    module = ast.Module(body=[function_def], type_ignores=[])
+    module = ast.Module(body=star_imports + [function_def], type_ignores=[])
     ast.fix_missing_locations(module)
     return compile(module, '<string>', mode='exec'), None
 
