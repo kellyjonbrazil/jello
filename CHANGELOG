@@ -14,6 +14,8 @@ jello changelog
 - Fix tracebacks for integers over 4300 digits and for input nested too deeply: they now print an error message. Circular references in the output are reported as such
 - Fix schema (`-s`) output for dict keys that are not strings (e.g. `{1: "a"}` crashed) or contain quotes, and label negative numbers and exponents as numbers with `-t`
 - Fix `-e` (empty data): `_` is an empty dict again, as in 1.6.x (2.0.0 made it the string `"{}"`). With `-S` it is an empty iterator, and with `-R` an empty string
+- Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory
+- Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works. `jello.dotmap.DotMap` is kept as a name for the new class, so jellex 0.5.7 and earlier still run
 - Show the reserved key name hint (`_["items"]` instead of `_.items`) for nested results too, and not for functions such as `len`
 
 20261201 v2.0.0
