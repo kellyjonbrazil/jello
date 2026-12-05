@@ -78,6 +78,14 @@ class MyTests(unittest.TestCase):
         self.assertIs(type(plain['a'][0][0]), dict)
         self.assertEqual(self.data, plain)
 
+    def test_dotmap_import(self):
+        """
+        Test that jello.dotmap.DotMap still imports, as jellex <= 0.5.7 needs it
+        """
+        from jello.dotmap import DotMap
+        self.assertIs(DotDict, DotMap)
+        self.assertIsInstance(self.d, DotMap)
+
 
 if __name__ == '__main__':
     unittest.main()

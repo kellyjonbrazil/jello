@@ -12,7 +12,7 @@ jello changelog
 - `from module import *` now works in queries that use `yield` or `return`
 - Fix `-e` (empty data): `_` is an empty dict again, as in 1.6.x (2.0.0 made it the string `"{}"`). With `-S` it is an empty iterator, and with `-R` an empty string
 - Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory
-- Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works
+- Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works. `jello.dotmap.DotMap` is kept as a name for the new class, so jellex 0.5.7 and earlier still run
 - Show the reserved key name hint (`_["items"]` instead of `_.items`) for nested results too, and not for functions such as `len`
 - Print more Python types as JSON instead of failing with "not JSON serializable": dict views (`_.keys()`, `_.items()`), `range`, `deque`, and iterators nested in the result become arrays; `ChainMap` and other mappings become objects; `datetime`, `date`, and `time` become ISO 8601 strings and `timedelta` its total seconds; `Decimal` and `Fraction` become numbers; `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, and IP addresses become strings; `Enum` becomes its value and a dataclass an object. Any other object is printed as its `repr()` string, e.g. `"<re.Match object; span=(0, 1), match='a'>"`. With `-r`, converted strings print without quotes
 
