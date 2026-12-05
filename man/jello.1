@@ -1,4 +1,4 @@
-.TH jello 1 2026-12-02 2.0.1 "Jello JSON Filter"
+.TH jello 1 2026-12-03 2.1.0 "Jello JSON Filter"
 .SH NAME
 Jello \- Filter JSON and JSON Lines data with Python syntax
 .SH SYNOPSIS
@@ -98,7 +98,7 @@ $ jello _.foo -f data.json
 .IP
 \fB-C\fP force color output even when using pipes (overrides \fB-m\fP and the \fBNO_COLOR\fP env variable)
 .IP
-\fB-e\fP empty data (don't process data from STDIN or file): \fB_\fP is an empty dict (an empty iterator with \fB-S\fP)
+\fB-e\fP empty data (don't process data from STDIN or file): \fB_\fP is an empty dict (an empty iterator with \fB-S\fP, an empty string with \fB-R\fP)
 .IP
 \fB-f\fP load input data from JSON file or JSON Lines files (must be the final option, if used)
 .IP

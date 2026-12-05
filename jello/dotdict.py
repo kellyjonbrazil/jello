@@ -46,7 +46,7 @@ class DotDict(dict):
         return self.__class__(self)
 
     def toDict(self):
-        """A copy as plain dicts and lists, kept from the DotMap jello used before 2.0.1"""
+        """A copy as plain dicts and lists, kept from the DotMap jello used before 2.1.0"""
         return _to_plain_dict(self)
 
 
