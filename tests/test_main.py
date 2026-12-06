@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import os
+import subprocess
 import sys
 import io
 import contextlib
@@ -14,6 +15,7 @@ from jello.lib import opts
 
 
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(THIS_DIR)
 
 
 class MyTests(unittest.TestCase):
@@ -4051,6 +4053,354 @@ MyIterator()
     def test_nested_input_in_stream_output(self):
         sample = '{"a":{"b":1}}\n{"a":{"b":2}}\n'
         self.assertEqual('{"x":{"b":1}}\n{"x":{"b":2}}\n', self._run(['-S', '({"x": o.a} for o in _)'], sample))
+
+    def test_set_output(self):
+        """
+        Test that sets are printed as JSON arrays, also when nested
+        """
+        sample = '[{"a":"x"},{"a":"y"},{"a":"x"}]'
+        self.assertEqual('["x"]\n', self._run(['-c', '{o.a for o in _ if o.a == "x"}'], sample))
+        self.assertEqual('[["x","y"]]\n', self._run(['-c', '[sorted(set(o.a for o in _))]'], sample))
+        self.assertEqual('[["x"]]\n', self._run(['-c', '[set(o.a for o in _ if o.a == "x")]'], sample))
+        self.assertEqual('[[1,"x"]]\n', self._run(['-c', '{(1, o.a) for o in _ if o.a == "x"}'], sample))
+        self.assertEqual('{"s":["x"]}\n', self._run(['-c', '{"s": frozenset(["x"])}'], sample))
+
+    def test_set_output_lines(self):
+        sample = '[{"a":"x"},{"a":"x"}]'
+        self.assertEqual('"x"\n', self._run(['-l', '{o.a for o in _}'], sample))
+
+    def test_set_output_stream(self):
+        self.assertEqual('"x"\n', self._run(['-S', '{o.a for o in _}'], '{"a":"x"}\n{"a":"x"}\n'))
+
+    def test_set_output_schema(self):
+        sample = '[{"a":"x"},{"a":"x"}]'
+        self.assertEqual('_ = [];\n_[0] = "x";\n', self._run(['-s', '{o.a for o in _}'], sample))
+
+    def _run_error(self, args, data):
+        """Run jello where it should fail. Returns its error message."""
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+             patch.object(sys, 'argv', ['jello'] + args), self.assertRaises(SystemExit):
+            jello.cli.main(data=data)
+        return err.getvalue()
+
+    def test_string_output_escaped(self):
+        """
+        Test that string results are valid JSON: quotes, backslashes and
+        control characters are escaped, the same way in every mode
+        """
+        query = '"a\\"b\\\\c\\td\\x00"'
+        expected = '"a\\"b\\\\c\\td\\u0000"\n'
+        self.assertEqual(expected, self._run([query], '{}'))
+
+    def test_string_output_escaped_lines(self):
+        self.assertEqual('"a\\"b"\n"t\\tx"\n', self._run(['-l', '["a\\"b", "t\\tx"]'], '{}'))
+
+    def test_string_output_escaped_stream(self):
+        self.assertEqual('"a\\"b"\n', self._run(['-S', 'next(_)'], '"a\\"b"\n'))
+        self.assertEqual('"a\\"b"\n', self._run(['-S', '_'], '"a\\"b"\n'))
+
+    def test_string_output_raw(self):
+        """
+        Test that -r still prints strings as they are, with newlines as \n
+        """
+        self.assertEqual('a"b\\nc\td\n', self._run(['-r', '"a\\"b\\nc\\td"'], '{}'))
+
+    def test_string_output_raw_lines(self):
+        self.assertEqual('a"b\nn\\nl\n', self._run(['-lr', '["a\\"b", "n\\nl"]'], '{}'))
+
+    def test_lines_unserializable(self):
+        """
+        Test that -l prints a value JSON can't represent (as its repr())
+        instead of skipping it
+        """
+        lines = self._run(['-l', '[object(), 2, 3]'], '{}').splitlines()
+        self.assertEqual(3, len(lines))
+        self.assertTrue(lines[0].startswith('"<object object at 0x'), lines)
+
+    def test_nan_infinity_output(self):
+        """
+        Test that NaN and Infinity are printed as null, since they are not valid JSON
+        """
+        query = '[float("nan"), float("inf"), {"x": -float("inf")}, (float("nan"),)]'
+        self.assertEqual('[null,null,{"x":null},[null]]\n', self._run(['-c', query], '{}'))
+
+    def test_nan_infinity_single(self):
+        self.assertEqual('null\n', self._run(['-n', 'float("nan")'], '{}'))
+
+    def test_nan_infinity_input(self):
+        self.assertEqual('[null,null,1.5]\n', self._run(['-c'], '[1e400, NaN, 1.5]'))
+
+    def test_nan_infinity_stream(self):
+        self.assertEqual('{"a":null}\n', self._run(['-S'], '{"a":1e400}\n'))
+
+    def test_nan_infinity_schema(self):
+        self.assertEqual('_ = {};\n_.a = null;\n', self._run(['-s'], '{"a":-Infinity}'))
+
+    def test_lone_surrogate(self):
+        """
+        Test that a lone surrogate (valid in JSON) is printed as its JSON
+        escape, since it can't be encoded to UTF-8
+        """
+        for args, expected in ((['_'], '"\\ud800x"'), (['-r', '_'], '\\ud800x'),
+                               (['-S', '_'], '"\\ud800x"'), (['-s'], '_ = "\\ud800x";')):
+            result = subprocess.run([sys.executable, '-m', 'jello'] + args, input=b'"\\ud800x"',
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=REPO)
+            self.assertEqual(expected, result.stdout.decode('utf-8').strip(), (args, result.stderr))
+
+    def test_huge_int_output(self):
+        """
+        Test that an integer over 4300 digits gives an error message, not a traceback
+        """
+        self.assertIn('Exceeds the limit (4300 digits)', self._run_error(['10**5000'], '{}'))
+        self.assertIn('Exceeds the limit (4300 digits)', self._run_error(['[10**5000]'], '{}'))
+
+    def test_huge_int_input(self):
+        error = self._run_error([], '1' * 5000)
+        self.assertTrue(error.startswith('jello:  JSON Load Exception:  ValueError'), error)
+
+    def test_huge_int_input_stream(self):
+        error = self._run_error(['-S'], '1' * 5000 + '\n')
+        self.assertTrue(error.startswith('jello:  JSON Load Exception:  ValueError'), error)
+
+    # Where the recursion limit is hit depends on the Python build: from 3.14 the
+    # C JSON parser is limited by the stack size, so on some platforms the input
+    # loads and the error comes from the query or the output instead.
+    DEEP_ERROR = (r'^jello:  (JSON Load|Query|Output) Exception:  '
+                  r'(RecursionError|ValueError\s+.*nested too deeply)')
+
+    def test_deep_input(self):
+        """
+        Test that input nested too deeply gives an error message, not a traceback
+        """
+        error = self._run_error([], '[' * 100000 + ']' * 100000)
+        self.assertRegex(error, self.DEEP_ERROR)
+
+    def test_deep_input_stream(self):
+        error = self._run_error(['-S'], '[' * 100000 + ']' * 100000 + '\n')
+        self.assertRegex(error, self.DEEP_ERROR)
+
+    def test_circular_output(self):
+        error = self._run_error(['a = []\na.append(a)\na'], '{}')
+        self.assertIn('Circular reference detected', error)
+
+    def test_schema_keys(self):
+        """
+        Test that schema keys are shown the way JSON prints them: non-string
+        keys as strings and special characters escaped
+        """
+        query = '{1: "a", None: 2, "a\\"b": 3, 1.5: 4, "ok": 5}'
+        expected = '_ = {};\n_["1"] = "a";\n_.null = 2;\n_["a\\"b"] = 3;\n_["1.5"] = 4;\n_.ok = 5;\n'
+        self.assertEqual(expected, self._run(['-s', query], '{}'))
+
+    def test_schema_bad_key(self):
+        self.assertIn('keys must be str, int, float, bool or None, not tuple',
+                      self._run_error(['-s', '{(1, 2): 1}'], '{}'))
+
+    def test_schema_number_types(self):
+        """
+        Test that -st labels negative numbers and exponents as numbers
+        """
+        output = self._run(['-st', '[-3, 2e-07, 1e+20, "12"]'], '{}').splitlines()
+        self.assertEqual(['(array)', '(number)', '(number)', '(number)', '(string)'],
+                         [line.split('//')[1].strip() for line in output])
+
+    def test_tail_augmented_assignment(self):
+        """
+        Test that a query ending with an assignment runs it and outputs the
+        variable (x += 5 printed 5, the right-hand side, without running it)
+        """
+        self.assertEqual('6\n', self._run(['x = 1\nx += 5'], '{}'))
+
+    def test_tail_assignment(self):
+        self.assertEqual('5\n', self._run(['x = 5'], '{}'))
+        self.assertEqual('7\n', self._run(['a = b = 7'], '{}'))
+        self.assertEqual('3\n', self._run(['x: int = 3'], '{}'))
+        self.assertEqual('[1,2,3]\n', self._run(['-c', 'x, *y = 1, 2, 3'], '{}'))
+
+    def test_tail_assignment_target(self):
+        """
+        Test that a final item or attribute assignment outputs the assigned value
+        """
+        self.assertEqual('1\n', self._run(['d = {}\nd["k"] = 1'], '{}'))
+        self.assertEqual('2\n', self._run(['_.a = 2'], '{"a": 1}'))
+
+    def test_tail_statement(self):
+        """
+        Test that a query ending with another statement runs it and outputs null
+        """
+        self.assertEqual('0\n1\n\n', self._run(['for i in range(2):\n    print(i)'], '{}'))
+        self.assertEqual('null\n', self._run(['-n', 'import os'], '{}'))
+        self.assertEqual('null\n', self._run(['-n', 'x: int'], '{}'))
+        self.assertEqual('{}\n', self._run(['-c', 'del _.a\n_'], '{"a": 1}'))
+
+    def test_tail_statement_runs(self):
+        """
+        Test that the final statement runs: the query's own exception is raised
+        """
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+             patch.object(sys, 'argv', ['jello', 'x = 1\nraise ValueError("custom")']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        self.assertIn('ValueError', err.getvalue())
+        self.assertIn('custom', err.getvalue())
+
+    def test_tail_statement_function(self):
+        """
+        Test a final statement in a query that uses return or yield
+        """
+        self.assertEqual('5\n', self._run(['if _.a > 9:\n    return 0\nx = 5'], '{"a": 1}'))
+        self.assertEqual('[0,1]\n', self._run(['-c', 'for i in range(2):\n    yield i\ntotal = 5'], '{}'))
+
+    def test_star_import_in_function(self):
+        """
+        Test that `from module import *` works in a query that uses yield
+        """
+        query = 'from string import *\nyield ascii_lowercase[:3]'
+        self.assertEqual('"abc"\n', self._run(['-l', query], '{}'))
+
+    def test_input_json_dumps(self):
+        """
+        Test that input objects work with json.dumps() in a query (it printed {})
+        """
+        self.assertEqual('"{\\"a\\": {\\"b\\": 1}}"\n', self._run(['import json\njson.dumps(_)'], '{"a": {"b": 1}}'))
+
+    def test_dot_notation_nested_lists(self):
+        """
+        Test dot notation on dicts inside nested lists
+        """
+        self.assertEqual('1\n', self._run(['_.a[0][0].b'], '{"a": [[{"b": 1}]]}'))
+        self.assertEqual('1\n', self._run(['_[0][0].b'], '[[{"b": 1}]]'))
+
+    def test_dot_notation_nested_lists_stream(self):
+        self.assertEqual('1\n2\n', self._run(['-S', '(x[0].b for x in _)'], '[{"b": 1}]\n[{"b": 2}]\n'))
+
+    def test_input_str(self):
+        self.assertEqual('"{\'y\': 2}"\n', self._run(['str(_.x)'], '{"x": {"y": 2}}'))
+
+    def test_input_former_dotmap_methods(self):
+        """
+        Test that keys named like DotMap's own methods work with dot notation
+        """
+        self.assertEqual('["e","n"]\n', self._run(['-c', '[_.empty, _.next]'], '{"empty": "e", "next": "n"}'))
+
+    def test_reserved_key_nested(self):
+        """
+        Test that the reserved key name hint is shown for a nested dict method
+        """
+        error = self._run_error(['{"x": _.items}'], '{"items": 1}')
+        self.assertIn('Reserved key name', error)
+        self.assertIn('_["items"]', error)
+
+    def test_function_output(self):
+        """
+        Test that a function result is not reported as a reserved key name
+        """
+        self.assertEqual('"<built-in function len>"\n', self._run(['len'], '{}'))
+
+    def test_missing_key(self):
+        self.assertIn("'nope' is not a key", self._run_error(['_.nope'], '{}'))
+        self.assertEqual('0\n', self._run(['getattr(_, "nope", 0)'], '{}'))
+
+    def test_match_mapping_input(self):
+        query = 'match _:\n    case {"x": {"y": y}}:\n        pass\ny'
+        self.assertEqual('2\n', self._run([query], '{"x": {"y": 2}}'))
+
+    def test_output_datetime(self):
+        """
+        Test that dates and times are printed as ISO 8601 strings, and a
+        timedelta as seconds
+        """
+        query = ('import datetime\n[datetime.datetime(2026, 12, 2, 10, 30), datetime.date(2026, 1, 1), '
+                 'datetime.time(9, 5), datetime.timedelta(hours=1, seconds=1)]')
+        self.assertEqual('["2026-12-02T10:30:00","2026-01-01","09:05:00",3601.0]\n', self._run(['-c', query], '{}'))
+
+    def test_output_numbers(self):
+        """
+        Test Decimal and Fraction as JSON numbers, and complex as a string
+        """
+        query = ('from decimal import Decimal\nfrom fractions import Fraction\n'
+                 '[Decimal("1.10"), Decimal("3"), Decimal("NaN"), Fraction(1, 4), Fraction(4, 2), 1+2j]')
+        self.assertEqual('[1.1,3,null,0.25,2,"(1+2j)"]\n', self._run(['-c', query], '{}'))
+
+    def test_output_bytes(self):
+        self.assertEqual('["ab","cd"]\n', self._run(['-c', '[b"ab", bytearray(b"cd")]'], '{}'))
+        self.assertEqual('"b\'\\\\xff\'"\n', self._run(['b"\\xff"'], '{}'))
+
+    def test_output_containers(self):
+        """
+        Test lazy and other containers, at the top level and nested
+        """
+        query = ('import collections\n'
+                 '[range(2), {"m": map(str, [1, 2])}, {"g": (i for i in range(2))}, zip([1], [2]), '
+                 'collections.deque([3]), collections.ChainMap({"a": 1}), _.keys(), _.items()]')
+        expected = '[[0,1],{"m":["1","2"]},{"g":[0,1]},[[1,2]],[3],{"a":1},["x"],[["x",1]]]\n'
+        self.assertEqual(expected, self._run(['-c', query], '{"x": 1}'))
+
+    def test_output_container_lines(self):
+        """
+        Test that -l prints one line per item of a range or dict view
+        """
+        self.assertEqual('0\n1\n', self._run(['-l', 'range(2)'], '{}'))
+
+    def test_output_container_lines_keys(self):
+        self.assertEqual('"x"\n"y"\n', self._run(['-l', '_.keys()'], '{"x": 1, "y": 2}'))
+
+    def test_output_objects(self):
+        """
+        Test Enum, UUID, Path, IP addresses and dataclasses
+        """
+        query = ('import enum, uuid, pathlib, ipaddress, dataclasses\n'
+                 'class Color(enum.Enum):\n    RED = "r"\n'
+                 '@dataclasses.dataclass\nclass Point:\n    x: int\n    y: list\n'
+                 '[Color.RED, uuid.UUID(int=1), pathlib.PurePosixPath("/tmp/x"), '
+                 'ipaddress.ip_address("10.0.0.1"), ipaddress.ip_network("10.0.0.0/8"), Point(1, [2])]')
+        expected = '["r","00000000-0000-0000-0000-000000000001","/tmp/x","10.0.0.1","10.0.0.0/8",{"x":1,"y":[2]}]\n'
+        self.assertEqual(expected, self._run(['-c', query], '{}'))
+
+    def test_output_raw_converted(self):
+        """
+        Test that -r prints converted values without quotes
+        """
+        self.assertEqual('2026-12-02\n', self._run(['-r', 'import datetime\ndatetime.date(2026, 12, 2)'], '{}'))
+
+    def test_output_raw_lines_converted(self):
+        query = 'import datetime\n[datetime.date(2026, 12, 2), b"x"]'
+        self.assertEqual('2026-12-02\nx\n', self._run(['-lr', query], '{}'))
+
+    def test_output_schema_converted(self):
+        query = 'from decimal import Decimal\nimport datetime\n{"d": Decimal("1.5"), "t": datetime.date(2026, 1, 1)}'
+        output = self._run(['-st', query], '{}').splitlines()
+        self.assertEqual(['(object)', '(number)', '(string)'], [line.split('//')[1].strip() for line in output])
+
+    def test_output_repr(self):
+        """
+        Test that other objects are printed as their repr() string, also nested and with -r
+        """
+        query = 'import re\n{"m": re.match("a", "a")}'
+        self.assertEqual('{"m":"<re.Match object; span=(0, 1), match=\'a\'>"}\n', self._run(['-c', query], '{}'))
+
+    def test_output_repr_raw(self):
+        query = 'import re\nre.match("a", "a")'
+        self.assertEqual("<re.Match object; span=(0, 1), match='a'>\n", self._run(['-r', query], '{}'))
+
+    def test_empty_data(self):
+        """
+        Test that -e makes _ an empty dict (2.0.0 made it the string "{}")
+        """
+        self.assertEqual('{}\n', self._run(['-e', '_'], None))
+        self.assertEqual('{"x":1}\n', self._run(['-ec', '_.x = 1\n_'], None))
+
+    def test_empty_data_raw(self):
+        self.assertEqual('""\n', self._run(['-eR', '_'], None))
+
+    def test_empty_data_stream(self):
+        """
+        Test that -e with -S makes _ an empty iterator
+        """
+        self.assertEqual('', self._run(['-eS', '_'], None))
+        self.assertEqual('0\n1\n', self._run(['-eS', 'for i in range(2):\n    yield i'], None))
 
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'

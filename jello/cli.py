@@ -148,9 +148,9 @@ def print_exception(e=None, data='', query='', response='', ex_type='Runtime', h
 
     detail = {
         f'{e.__class__.__name__}': e_text,
-        'query': str(query).replace('\n', '\\n'),
-        'data': str(data).replace('\n', '\\n'),
-        'response': str(response).replace('\n', '\\n')
+        'query': text_of(query).replace('\n', '\\n'),
+        'data': text_of(data).replace('\n', '\\n'),
+        'response': text_of(response).replace('\n', '\\n')
     }
 
     for item in detail:
@@ -165,6 +165,17 @@ def print_exception(e=None, data='', query='', response='', ex_type='Runtime', h
 
     print(exception_message, file=sys.stderr)
     sys.exit(1)
+
+
+def text_of(value):
+    """
+    str() for the error details. Some values can't be shown: str() of an
+    integer over 4300 digits raises ValueError, also inside a list or dict.
+    """
+    try:
+        return str(value)
+    except Exception:
+        return f'<{value.__class__.__name__} that cannot be shown>'
 
 
 def shown(value):
@@ -310,7 +321,14 @@ def main(data=None, query='_'):
     # read all the file sources
     input_context_manager = contextlib.nullcontext()
     if opts.empty:
-        data = '{}'
+        # no input: _ is an empty dict as in 1.6.x, an empty iterator with
+        # -S (_ is always an iterator there), or an empty string with -R
+        if opts.stream:
+            data = iter(())
+        elif opts.raw_input:
+            data = ''
+        else:
+            data = {}
     elif opts.stream:
         data = lib.StreamingJsonInput(data, stdin, data_files, raw=opts.raw_input)
         input_context_manager = data
@@ -326,7 +344,9 @@ def main(data=None, query='_'):
         else:
             try:
                 data = load_json(data)
-            except json.JSONDecodeError as e:
+            except (ValueError, RecursionError) as e:
+                # ValueError includes JSONDecodeError and integers over the
+                # int_max_str_digits limit (4300 digits)
                 print_exception(e, ex_type='JSON Load')
 
     # closes input data resources

@@ -51,6 +51,10 @@ jello [OPTIONS] [QUERY | -q <query_file>] [-f <input_files>]
 `QUERY` is optional and can be most any valid python code. Alternatively, a
 query file can be specified with `-q` to load the query from a file. Within the query, `_` is the sanitized JSON from STDIN presented as a python dict or list of dicts. If `QUERY` is omitted then the original JSON input will simply be pretty printed. You can use dot notation or traditional python bracket notation to access key names.
 
+The output is the value of the last line of the query. If the last line is an assignment, such as `x = 5` or `total += 1`, the output is the assigned variable. If it is another statement, such as a `for` loop or an `import`, the output is `null`.
+
+Values that JSON has no type for are converted when they are printed: tuples, sets, ranges, generators, `map()` and other iterators, dict views (`_.keys()`), and `deque` become arrays; other mappings such as `ChainMap` become objects; dates and times become ISO 8601 strings, and a `timedelta` its total seconds; `Decimal` and `Fraction` become numbers; `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, and IP addresses become strings; an `Enum` becomes its value, and a dataclass an object. NaN and Infinity become `null`. Any other object becomes its `repr()` string, e.g. `"<re.Match object; span=(0, 1), match='a'>"`.
+
 > Note: Reserved key names that cannot be accessed using dot notation can be accessed via standard python dictionary notation. (e.g. `_.foo["get"]` instead of `_.foo.get`)
 
 > Security note: A query is Python code, and jello runs it with the full power of Python: it can import modules, read and write files, and run other programs. The same goes for the `.jelloconf.py` file. Treat a query like any Python script, and don't run queries from untrusted sources. The input data itself is only parsed as JSON (or read as text with `-R`), never run as code.
@@ -71,7 +75,7 @@ jello '_["foo"]' -f data.json
 #### Options
 - `-c` compact print JSON output instead of pretty printing
 - `-C` force color output even when using pipes (overrides `-m` and the `NO_COLOR` env variable)
-- `-e` empty data (don't process data from STDIN or file)
+- `-e` empty data (don't process data from STDIN or file): `_` is an empty dict (an empty iterator with `-S`, an empty string with `-R`)
 - `-f` load input data from JSON file or JSON Lines files (must be the final option, if used)
 - `-i` initialize environment with a custom config file
 - `-l` lines output (suitable for bash array assignment). A generator result is printed as it is produced

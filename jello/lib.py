@@ -5,11 +5,14 @@ import os
 import sys
 import types
 import ast
+import copy
 import json
+import math
+import re
 import shutil
 from keyword import iskeyword
 from textwrap import TextWrapper
-from jello.dotmap import DotMap
+from jello.dotdict import DotDict, to_dotdict
 
 # make pygments import optional
 try:
@@ -26,18 +29,9 @@ except Exception:
 
 
 def is_valid_variable_name(name: str) -> bool:
-    dict_methods = [
-        '__class__', '__class_getitem__', '__contains__', '__delattr__',
-        '__delitem__', '__dir__', '__eq__', '__format__', '__ge__',
-        '__getattribute__', '__getitem__', '__getstate__', '__gt__',
-        '__init__', '__init_subclass__', '__ior__', '__iter__', '__le__',
-        '__len__', '__lt__', '__ne__', '__new__', '__or__', '__reduce__',
-        '__reduce_ex__', '__repr__', '__reversed__', '__ror__', '__setattr__',
-        '__setitem__', '__sizeof__', '__str__', '__subclasshook__', 'clear',
-        'copy', 'fromkeys', 'get', 'items', 'keys', 'pop', 'popitem',
-        'setdefault', 'update', 'values'
-    ]
-    return name.isidentifier() and not iskeyword(name) and name not in dict_methods
+    """True if a key can be used with dot notation (_.name)."""
+    return (name.isidentifier() and not iskeyword(name) and not hasattr(DotDict, name)
+            and not (name.startswith('__') and name.endswith('__')))
 
 
 class opts:
@@ -157,7 +151,7 @@ class Schema(JelloTheme):
         return highlight(data, lexer, formatter)
 
     def create_schema(self, data, path='_'):
-        self._schema_gen(data, path=path)
+        self._schema_gen(_plain(data), path=path)
         myschema = '\n'.join(self._schema_list)
         # unsure if this is helpful, but trying to reduce memory footprint by clearing the list
         self._schema_list *= 0
@@ -170,98 +164,55 @@ class Schema(JelloTheme):
         """
         if isinstance(src, list):
             # print empty brackets as first list definition
-            val = '[]'
-            val_type = ''
-            padding = ''
-            if opts.types:
-                val_type = '//   (array)'
-                padding = '  '
-                if len(path) + len(val) + len(val_type) < 76:
-                    padding = ' ' * (76 - (len(path) + len(val) + len(val_type)))
-
-            self._schema_list.append(f'{path} = {val};{padding}{val_type}')
-
+            self._schema_line(path, '[]', '//   (array)')
             for i, item in enumerate(src):
                 self._schema_gen(item, path=f'{path}[{i}]')
 
         elif isinstance(src, dict):
             # print empty curly brackets as first object definition
-            val = '{}'
-            val_type = ''
-            padding = ''
-            if opts.types:
-                val_type = '//  (object)'
-                padding = '  '
-                if len(path) + len(val) + len(val_type) < 76:
-                    padding = ' ' * (76 - (len(path) + len(val) + len(val_type)))
-
-            self._schema_list.append(f'{path} = {val};{padding}{val_type}')
-
+            self._schema_line(path, '{}', '//  (object)')
             for k, v in src.items():
-                # encapsulate key in brackets if it is not a valid variable name
-                if is_valid_variable_name(k):
-                    k = f'.{k}'
-                else:
-                    k = f'["{k}"]'
-
-                if isinstance(v, list):
-                    # print empty brackets as first list definition
-                    val = '[]'
-                    val_type = ''
-                    padding = ''
-                    if opts.types:
-                        val_type = '//   (array)'
-                        padding = '  '
-                        if len(path) + len(val) + len(val_type) < 76:
-                            padding = ' ' * (76 - (len(f'{path}{k}') + len(val) + len(val_type)))
-
-                    self._schema_list.append(f'{path}{k} = {val};{padding}{val_type}')
-
-                    for i, item in enumerate(v):
-                        self._schema_gen(item, path=f'{path}{k}[{i}]')
-
-                elif isinstance(v, dict):
-                    self._schema_gen(v, path=f'{path}{k}')
-
-                else:
-                    val = json.dumps(v, ensure_ascii=False)
-                    val_type = ''
-                    padding = ''
-                    if opts.types:
-                        if val == 'true' or val == 'false':
-                            val_type = '// (boolean)'
-                        elif val == 'null':
-                            val_type = '//    (null)'
-                        elif val.replace('.', '', 1).isdigit():
-                            val_type = '//  (number)'
-                        else:
-                            val_type = '//  (string)'
-
-                        padding = '  '
-                        if len(path) + len(k) + len(val) + len(val_type) < 76:
-                            padding = ' ' * (76 - (len(path) + len(k) + len(val) + len(val_type)))
-
-                    self._schema_list.append(f'{path}{k} = {val};{padding}{val_type}')
+                self._schema_gen(v, path=f'{path}{_schema_key(k)}')
 
         else:
-            val = json.dumps(src, ensure_ascii=False)
+            self._schema_line(path, _dumps(src), _schema_type(src))
+
+    def _schema_line(self, path, val, val_type):
+        padding = ''
+        if opts.types:
+            width = len(path) + len(val) + len(val_type)
+            padding = ' ' * (76 - width) if width < 76 else '  '
+        else:
             val_type = ''
-            padding = ''
-            if opts.types:
-                if val == 'true' or val == 'false':
-                    val_type = '// (boolean)'
-                elif val == 'null':
-                    val_type = '//    (null)'
-                elif val.replace('.', '', 1).isdigit():
-                    val_type = '//  (number)'
-                else:
-                    val_type = '//  (string)'
 
-                padding = '  '
-                if len(path) + len(val) + len(val_type) < 76:
-                    padding = ' ' * (76 - (len(path) + len(val) + len(val_type)))
+        self._schema_list.append(f'{path} = {val};{padding}{val_type}')
 
-            self._schema_list.append(f'{path} = {val};{padding}{val_type}')
+
+def _schema_key(key):
+    """
+    Path part for a dict key: .name, or ["key"] when the key is not a valid
+    variable name. Keys that are not strings are shown the way JSON prints
+    them: 1 -> ["1"], True -> ["true"], None -> ["null"].
+    """
+    if not isinstance(key, str):
+        if not isinstance(key, (int, float)) and key is not None:
+            raise TypeError(f'keys must be str, int, float, bool or None, not {key.__class__.__name__}')
+        key = json.dumps(key)
+
+    if is_valid_variable_name(key):
+        return f'.{key}'
+
+    return f'[{json.dumps(key, ensure_ascii=False)}]'
+
+
+def _schema_type(value):
+    if isinstance(value, bool):
+        return '// (boolean)'
+    if value is None:
+        return '//    (null)'
+    if isinstance(value, (int, float)):
+        return '//  (number)'
+    return '//  (string)'
 
 
 class Json(JelloTheme):
@@ -293,18 +244,21 @@ class Json(JelloTheme):
         on a single line. Strings are JSON-escaped unless -r is used; null is
         an empty line unless -n is used, as with -l.
         """
-        if entry is None:
+        entry = _native(entry)
+        if _is_null(entry):
             return 'null' if opts.nulls else ''
 
-        if isinstance(entry, str):
-            if opts.raw:
-                # replace \n with \\n so lines with newlines literally print the \n char
-                return entry.replace('\n', '\\n')
-            return json.dumps(entry, ensure_ascii=False)
+        if isinstance(entry, str) and opts.raw:
+            # replace \n with \\n so lines with newlines literally print the \n char
+            return entry.replace('\n', '\\n')
 
-        return json.dumps(entry, separators=(',', ':'), ensure_ascii=False)
+        return _dumps(entry, separators=(',', ':'))
 
     def create_json(self, data):
+        data = _native(data)
+        if isinstance(data, tuple):
+            data = list(data)
+
         separators = None
         indent = 2
 
@@ -313,32 +267,30 @@ class Json(JelloTheme):
             indent = None
 
         if isinstance(data, dict):
-            return json.dumps(data, separators=separators, indent=indent, ensure_ascii=False)
+            return _dumps(data, separators=separators, indent=indent)
 
         if isinstance(data, list):
             if not opts.lines:
-                return json.dumps(data, separators=separators, indent=indent, ensure_ascii=False)
+                return _dumps(data, separators=separators, indent=indent)
 
             # print lines
             else:
                 flat_list = ''
                 for entry in data:
-                    if entry is None:
+                    entry = _native(entry)
+                    if _is_null(entry):
                         if opts.nulls:
                             flat_list += 'null\n'
                         else:
                             flat_list += '\n'
 
-                    elif isinstance(entry, (dict, list, bool, int, float)):
-                        flat_list += json.dumps(entry, separators=separators, ensure_ascii=False) + '\n'
-
-                    elif isinstance(entry, str):
+                    elif isinstance(entry, str) and opts.raw:
                         # replace \n with \\n here so lines with newlines literally print the \n char
-                        entry = entry.replace('\n', '\\n')
-                        if opts.raw:
-                            flat_list += f'{entry}' + '\n'
-                        else:
-                            flat_list += f'"{entry}"' + '\n'
+                        flat_list += entry.replace('\n', '\\n') + '\n'
+
+                    else:
+                        # raises TypeError for types JSON can't represent, instead of skipping them
+                        flat_list += _dumps(entry, separators=separators) + '\n'
 
                 return flat_list.rstrip()
 
@@ -350,23 +302,127 @@ class Json(JelloTheme):
                 return ''
 
         elif isinstance(data, (bool, int, float)):
-            return json.dumps(data, ensure_ascii=False)
+            return _dumps(data)
 
         elif isinstance(data, str):
-            # replace \n with \\n here so lines with newlines literally print the \n char
-            data = data.replace('\n', '\\n')
             if opts.raw:
-                return f'{data}'
-            else:
-                return f'"{data}"'
+                # replace \n with \\n here so lines with newlines literally print the \n char
+                return data.replace('\n', '\\n')
+            return _dumps(data)
 
-        # only non-serializable types are left. Force an exception from json.dumps()
+        # other types: _dumps() converts them or raises TypeError
         else:
-            json.dumps(data)
-            # this code should not run, but just in case something slips by above
-            raise TypeError(f'Object is not JSON serializable')
+            return _dumps(data)
 
  
+_JSON_TYPES = (dict, list, str, int, float, bool, type(None))
+
+
+def _json_default(obj):
+    """
+    json.dumps() calls this for objects it can't serialize itself. Returns
+    something it can (which may be converted again): a known type is
+    converted to its JSON equivalent, and any other object to its repr()
+    string. Raises ValueError for a dict method (_.items), which is almost
+    always a key that needs bracket notation.
+
+    A type is only checked if its module was imported (by the query or
+    .jelloconf.py): otherwise no object of that type can exist. This keeps
+    those modules out of jello's startup time.
+    """
+    if isinstance(obj, (set, frozenset)):
+        return list(obj)
+
+    # _.items, _.keys, ... are dict methods: the key needs bracket notation
+    if isinstance(getattr(obj, '__self__', None), dict):
+        raise ValueError(f'Reserved key name. Use bracket notation to access this key: '
+                         f'_["{obj.__name__}"] instead of _.{obj.__name__}')
+
+    # lazy and other containers: generators, map, zip, range, deque, dict views, ...
+    if isinstance(obj, (collections.abc.Iterator, range, collections.deque, collections.abc.KeysView,
+                        collections.abc.ValuesView, collections.abc.ItemsView)):
+        return list(obj)
+
+    if isinstance(obj, collections.abc.Mapping):    # ChainMap, MappingProxyType, ...
+        return dict(obj)
+
+    if isinstance(obj, (bytes, bytearray, memoryview)):
+        try:
+            return bytes(obj).decode('utf-8')
+        except UnicodeDecodeError:
+            return repr(obj)    # e.g. "b'\\xff'"
+
+    if isinstance(obj, complex):
+        return str(obj)
+
+    modules = sys.modules
+    if 'datetime' in modules:
+        datetime = modules['datetime']
+        if isinstance(obj, (datetime.date, datetime.time)):    # date includes datetime
+            return obj.isoformat()
+        if isinstance(obj, datetime.timedelta):
+            return obj.total_seconds()
+
+    if 'decimal' in modules and isinstance(obj, modules['decimal'].Decimal):
+        if not obj.is_finite():
+            return None
+        return int(obj) if obj == obj.to_integral_value() else float(obj)
+
+    if 'fractions' in modules and isinstance(obj, modules['fractions'].Fraction):
+        return obj.numerator if obj.denominator == 1 else float(obj)
+
+    if 'enum' in modules and isinstance(obj, modules['enum'].Enum):
+        return obj.value
+
+    if 'dataclasses' in modules:
+        dataclasses = modules['dataclasses']
+        if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+            return dataclasses.asdict(obj)
+
+    if 'uuid' in modules and isinstance(obj, modules['uuid'].UUID):
+        return str(obj)
+
+    if 'pathlib' in modules and isinstance(obj, modules['pathlib'].PurePath):
+        return str(obj)
+
+    if 'ipaddress' in modules:
+        ipaddress = modules['ipaddress']
+        if isinstance(obj, (ipaddress.IPv4Address, ipaddress.IPv6Address, ipaddress.IPv4Network,
+                            ipaddress.IPv6Network, ipaddress.IPv4Interface, ipaddress.IPv6Interface)):
+            return str(obj)
+
+    # anything else is printed as its repr() string, e.g. "<re.Match object; span=(0, 1), match='a'>"
+    return repr(obj)
+
+
+def _native(value):
+    """
+    A value JSON can print, converted with _json_default() if needed (e.g. a
+    date becomes a string, so -r prints it without quotes).
+    """
+    while not isinstance(value, _JSON_TYPES) and not isinstance(value, tuple):
+        value = _json_default(value)
+    return value
+
+
+def _dumps(obj, **kwargs):
+    """
+    json.dumps() for all output. NaN and Infinity are not valid JSON: they
+    are printed as null. Only output that contains them is converted again.
+    """
+    try:
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False, default=_json_default, **kwargs)
+    except ValueError as e:
+        if not str(e).startswith('Out of range float values'):
+            raise
+    return json.dumps(_plain(obj), ensure_ascii=False, allow_nan=False, default=_json_default, **kwargs)
+
+
+def _is_null(value):
+    """None, or a float JSON prints as null (NaN, Infinity)"""
+    return value is None or (isinstance(value, float) and not math.isfinite(value))
+
+
 def format_response(response):
     """
     Create and print schema or JSON/JSON-Lines/Lines.
@@ -386,6 +442,20 @@ def format_response(response):
         _format_single_response(response)
 
 
+_SURROGATE = re.compile('[\ud800-\udfff]')
+
+
+def _print(text, **kwargs):
+    """
+    Print output. A lone surrogate (e.g. from the valid JSON string "\\ud800")
+    can't be encoded to UTF-8, so it is printed as its JSON escape instead.
+    """
+    try:
+        print(text, **kwargs)
+    except UnicodeEncodeError:
+        print(_SURROGATE.sub(lambda m: f'\\u{ord(m.group()):04x}', text), **kwargs)
+
+
 def _use_color(raw=False):
     return not opts.mono and not raw and (sys.stdout.isatty() or opts.force_color)
 
@@ -403,9 +473,9 @@ def _print_items(items):
         def to_text(text):
             return schema.color_output(text) if _use_color() else text
 
-        print(to_text(schema.create_schema([])), flush=True)
+        _print(to_text(schema.create_schema([])), flush=True)
         for i, item in enumerate(items):
-            print(to_text(schema.create_schema(item, path=f'_[{i}]')), flush=True)
+            _print(to_text(schema.create_schema(item, path=f'_[{i}]')), flush=True)
         return
 
     json_out = Json()
@@ -416,7 +486,7 @@ def _print_items(items):
         output = json_out.create_line(item)
         if output and _use_color(opts.raw):
             output = json_out.color_output(output)
-        print(output, flush=True)
+        _print(output, flush=True)
 
 
 def _format_single_response(response):
@@ -436,7 +506,7 @@ def _format_single_response(response):
             json_out.set_colors()
             output = json_out.color_output(output)
 
-    print(output)
+    _print(output)
 
 
 def load_json(data):
@@ -577,9 +647,12 @@ def _generate_json_from_lines_iter(lines_iter, raw=False):
             continue
 
         try:
-            yield json.loads(stripped)
-        except json.JSONDecodeError as e:
+            value = json.loads(stripped)
+        except (ValueError, RecursionError) as e:
+            # ValueError includes JSONDecodeError and integers over the
+            # int_max_str_digits limit (4300 digits)
             raise StreamingJsonError from e
+        yield value
 
 
 def _split_lines(text):
@@ -720,19 +793,49 @@ def _assigned_names(body):
     return sorted(names)
 
 
+def _tail_value(statement):
+    """
+    The result of a query that ends with a statement instead of an
+    expression: the target of a final assignment (x = ..., x += ...,
+    d["k"] = ..., x: int = ...), read back after the query runs, so `x += 5`
+    gives the new value. None (null) for any other statement (for, if, import,
+    del, ...). Returns an expression node.
+    """
+    target = None
+    if isinstance(statement, ast.Assign):
+        target = statement.targets[0]
+    elif isinstance(statement, ast.AugAssign) or (isinstance(statement, ast.AnnAssign) and statement.value):
+        target = statement.target
+
+    if target is None:
+        return ast.copy_location(ast.Constant(value=None), statement)
+
+    target = copy.deepcopy(target)
+    for node in ast.walk(target):
+        if hasattr(node, 'ctx'):
+            node.ctx = ast.Load()
+    return target
+
+
 def _compile_query(query):
     """
     Compile the user's query.
 
     Returns (code, last_expression). A query without top-level return, yield or
     yield from runs as before: `code` is exec'd in the scope and
-    `last_expression` (the final statement) is eval'd for the result.
+    `last_expression` is eval'd for the result. If the query ends with an
+    expression, `code` is the query without it and `last_expression` is that
+    expression. If it ends with a statement, `code` is the whole query and
+    `last_expression` comes from _tail_value().
 
     A query that uses them is wrapped in a function named "_jello_function"
     (`last_expression` is None): exec `code` in the scope, then call the
     function from the scope. The last statement, if an expression, is turned
-    into a return statement. If the function is a generator that value is the
-    StopIteration value and is discarded. The function declares every name
+    into a return statement; another final statement is followed by a return
+    of its _tail_value(). If the function is a generator that value is the
+    StopIteration value and is discarded. `from module import *` is only
+    allowed at module level, so top-level star imports are moved out of the
+    function, ahead of it. The function declares every name
     the query assigns as global, so the query sees the scope the same way an
     unwrapped query does (e.g. `_ = _.foo` still works).
     """
@@ -742,7 +845,11 @@ def _compile_query(query):
         raise ValueError('No query found.')
 
     if not _needs_function(body):
-        last = ast.Expression(body.pop().value)    # assumes last node is an expression
+        if isinstance(body[-1], ast.Expr):
+            last = ast.Expression(body.pop().value)
+        else:
+            last = ast.Expression(_tail_value(body[-1]))
+        ast.fix_missing_locations(last)
         return (compile(obj, '<string>', mode='exec'),
                 compile(last, '<string>', mode='eval'))
 
@@ -750,6 +857,12 @@ def _compile_query(query):
     if isinstance(last_statement, ast.Expr):
         body[-1] = ast.Return(value=last_statement.value)
         ast.copy_location(body[-1], last_statement)
+    elif not isinstance(last_statement, ast.Return):
+        body.append(ast.copy_location(ast.Return(value=_tail_value(last_statement)), last_statement))
+
+    star_imports = [node for node in body
+                    if isinstance(node, ast.ImportFrom) and any(alias.name == '*' for alias in node.names)]
+    body = [node for node in body if node not in star_imports]
 
     names = _assigned_names(body)
     if names:
@@ -770,7 +883,7 @@ def _compile_query(query):
         function_fields['type_params'] = []
     function_def = ast.FunctionDef(**function_fields)
     ast.copy_location(function_def, body[0])
-    module = ast.Module(body=[function_def], type_ignores=[])
+    module = ast.Module(body=star_imports + [function_def], type_ignores=[])
     ast.fix_missing_locations(module)
     return compile(module, '<string>', mode='exec'), None
 
@@ -854,32 +967,49 @@ def _convert_output(output):
     return convert_lazily()
 
 
-def _to_plain(value):
+def _plain(value):
     """
-    Convert DotMaps anywhere in the output back to plain dicts, also when
-    they are nested in dicts, lists or tuples the query built (#75). A DotMap
-    keeps its data in an internal dict, so json.dumps() would print it as {}.
+    A copy of the output with tuples, sets, and other types JSON can't
+    represent converted (see _json_default) and NaN and Infinity as None
+    (null), at any depth. Used for schema output and for output that
+    contains NaN or Infinity.
     """
-    if isinstance(value, DotMap):
-        return {k: _to_plain(v) for k, v in value.items()}
+    try:
+        return _plain_value(value)
+    except RecursionError:
+        raise ValueError('Circular reference detected, or the output is nested too deeply') from None
 
+
+def _plain_value(value):
+    value = _native(value)
     if isinstance(value, dict):
-        return {k: _to_plain(v) for k, v in value.items()}
+        return {k: _plain_value(v) for k, v in value.items()}
 
-    if isinstance(value, (list, tuple)):
-        return [_to_plain(v) for v in value]
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_plain_value(v) for v in value]
+
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
 
     return value
 
 
 def _convert_single_output(output):
-    # convert output back to normal dict
-    if isinstance(output, (dict, list, tuple)):
-        return _to_plain(output)
+    """
+    Tuples, sets, ranges, dict views, ... in the result become lists, so -l
+    and -S print one line per item, and other types JSON can't represent are
+    converted (e.g. a date becomes a string, so -r prints it without
+    quotes). Nested values are converted when the output is printed.
+    """
+    if isinstance(output, collections.abc.Iterator):
+        return output
 
-    # if DotMap returns a bound function then we know it was a reserved attribute name
-    if hasattr(output, '__self__'):
-        raise ValueError('Reserved key name. Use bracket notation to access this key.')
+    output = _native(output)
+    if isinstance(output, tuple):
+        return list(output)
+
+    if isinstance(output, float) and not math.isfinite(output):
+        return None
 
     return output
 
@@ -888,21 +1018,12 @@ def pyquery(data, query, add_to_scope=None):
     """Sets options and runs the user's query."""
     output = None
 
-    # read data into '_' variable
-    # if data is a list of dictionaries, then need to iterate through and convert all dictionaries to DotMap
-    if isinstance(data, list):
-        _ = [DotMap(i, _dynamic=False, _prevent_method_masking=True) if isinstance(i, dict)
-             else i for i in data]
-
-    elif isinstance(data, dict):
-        _ = DotMap(data, _dynamic=False, _prevent_method_masking=True)
-
-    elif isinstance(data, collections.abc.Iterator):
-        _ = (DotMap(i, _dynamic=False, _prevent_method_masking=True) if isinstance(i, dict)
-             else i for i in data)
-
+    # read data into '_' variable: every dict, at any depth, becomes a DotDict
+    # for dot notation
+    if isinstance(data, collections.abc.Iterator):
+        _ = (to_dotdict(i) for i in data)
     else:
-        _ = data
+        _ = to_dotdict(data)
 
     scope = _initialize_config_and_options(_, add_to_scope)
 

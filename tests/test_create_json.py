@@ -330,7 +330,7 @@ class MyTests(unittest.TestCase):
         Test "string with\nnewline char"
         """
         data_in = '"string with\nnewline char"'
-        expected = '""string with\\nnewline char""'
+        expected = '"\\"string with\\nnewline char\\""'
         self.assertEqual(self.json_out.create_json(data_in), expected)
 
     def test_string_r(self):
@@ -347,7 +347,7 @@ class MyTests(unittest.TestCase):
         Test "string with\nnewline char" -l
         """
         data_in = '"string with\nnewline char"'
-        expected = '""string with\\nnewline char""'
+        expected = '"\\"string with\\nnewline char\\""'
         opts.lines = True
         self.assertEqual(self.json_out.create_json(data_in), expected)
 
@@ -1247,18 +1247,26 @@ class MyTests(unittest.TestCase):
 
     def test_non_serializable(self):
         """
-        Test _.items()
+        Test an object JSON can't represent: printed as its repr()
         """
-        data_in = OrderedDict(foo='bar').items()
-        self.assertRaises(TypeError, self.json_out.create_json, data_in)
+        data_in = object()
+        self.assertEqual(f'"{data_in!r}"', self.json_out.create_json(data_in))
 
     def test_non_serializable_l(self):
         """
-        Test _.items() -l
+        Test an object JSON can't represent -l
+        """
+        data_in = [object()]
+        opts.lines = True
+        self.assertEqual(f'"{data_in[0]!r}"', self.json_out.create_json(data_in))
+
+    def test_dict_view(self):
+        """
+        Test _.items()
         """
         data_in = OrderedDict(foo='bar').items()
-        opts.lines = True
-        self.assertRaises(TypeError, self.json_out.create_json, data_in)
+        opts.compact = True
+        self.assertEqual('[["foo","bar"]]', self.json_out.create_json(data_in))
 
 
 if __name__ == '__main__':
