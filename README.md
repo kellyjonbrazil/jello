@@ -549,3 +549,18 @@ result'
 {"user_id": 22668719, "user_name": "nodehyena", "user_followers": 294, "tweet_ids": "501064222772445187"}
 ...
 ```
+
+Here is a more compact version that groups the tweets with `defaultdict` from the standard library, so it only loops over them once. It prints the same users, in the order they first appear:
+```bash
+cat jq_twitter.json | jello -l '
+from collections import defaultdict
+users = defaultdict(list)
+for tweet in _:
+    users[tweet.user.id].append(tweet)
+[{
+    "user_id": user,
+    "user_name": tweets[-1].user.screen_name,
+    "user_followers": tweets[-1].user.followers_count,
+    "tweet_ids": ";".join(str(t.id) for t in tweets)
+} for user, tweets in users.items()]'
+```
