@@ -2,42 +2,30 @@
 .SH NAME
 Jello \- Filter JSON and JSON Lines data with Python syntax
 .SH SYNOPSIS
-.PP
-Jello is similar to jq in that it processes JSON and
-JSON Lines data except jello uses standard python dict and
-list syntax.
-.PP
-JSON or JSON Lines can be piped into jello (JSON Lines are
-automatically slurped into a list of dictionaries) and are available as
-the variable `\fB_\fP`.
-Processed data can be output as JSON, JSON Lines, bash array lines, or a
-grep-able schema.
-Large or never-ending JSON Lines input can be processed one line at a time
-in streaming mode (\fB-S\fP).
-.PP
-
-.SH USAGE
-
-.RS
+.nf
 cat data.json | jello [OPTIONS] [QUERY | -q <query_file>]
 
 jello [OPTIONS] [QUERY | -q <query_file>] [-f <input_files>]
-.RE
-
 .fi
+.SH DESCRIPTION
 .PP
-QUERY is optional and can be most any valid python code. Alternatively, a
-query file can be specified with `\fB-q\fP` to load the query from a file.
-Within the query, `\fB_\fP` is the sanitized JSON from \fBSTDIN\fP or the
-specified input file(s) (via the `\fB-f\fP` option) presented as a python
-dict or list of dicts.
-
-If QUERY or a query file is omitted then the original JSON input will simply
-be pretty printed.
-
-You can use dot notation or traditional python bracket notation to
-access key names.
-
+jello is similar to jq in that it processes JSON and JSON Lines data except
+jello uses standard Python dict and list syntax.
+.PP
+JSON or JSON Lines can be piped into jello via \fBSTDIN\fP or loaded from
+files. JSON Lines are automatically slurped into a list of dictionaries. Once
+loaded, the data is available as a Python list or dictionary named `\fB_\fP`.
+Results can be output as JSON, JSON Lines, bash array lines, or a grep-able
+schema. Large or never-ending JSON Lines input can be processed one line at a
+time in streaming mode (\fB-S\fP).
+.SH USAGE
+.PP
+QUERY can be almost any valid Python code. It can also be loaded from a file
+with \fB-q\fP. If there is no query, the JSON input is pretty printed.
+.PP
+In the query, `\fB_\fP` is the input data as a Python dict or list. Use dot
+notation or Python bracket notation to access keys.
+.PP
 A multi-line query can be indented as a whole, for example to line up with the
 shell script it is in.
 .PP
@@ -54,13 +42,11 @@ total seconds; Decimal and Fraction become numbers; bytes (UTF-8 text),
 complex, UUID, Path, and IP addresses become strings; an Enum becomes its
 value, and a dataclass an object. NaN and Infinity become null. Any other
 object becomes its repr() string, e.g.
-\fB"<re.Match object; span=(0, 1), match='a'>"\fP.
+\fB"<re.Match object; span=(0, 1), match=\[aq]a\[aq]>"\fP.
 .RS
 .PP
-Note: Reserved key names that cannot be accessed using dot notation can
-be accessed via standard python dictionary notation.
-(e.g.
-_.foo[\[dq]get\[dq]] instead of _.foo.get)
+Note: Keys with the same name as a dict method must use bracket notation, e.g.
+\fB_.foo[\[dq]get\[dq]]\fP instead of \fB_.foo.get\fP.
 .RE
 .RS
 .PP
@@ -131,8 +117,7 @@ $ jello _.foo -f data.json
 
 .SS Simple Examples
 .PP
-Jello simply pretty prints the JSON if there are no options
-passed:
+jello pretty prints the JSON if there are no options or query:
 .IP
 .nf
 
@@ -193,18 +178,20 @@ $ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -s
 .fi
 .SS Assigning Results to a Bash Array
 .PP
-Use the \fB-l\fP option to print JSON array output in a manner suitable to be assigned to a bash array.
-The \fB-r\fP option can be used to remove quotation marks around strings. If you want null values to be printed as null, use the \fB-n\fP option, otherwise they are printed as blank lines.
+Use the \fB-l\fP option to print each item of an array on its own line, so the
+result can be assigned to a bash array. Add \fB-r\fP to remove the quotation
+marks around strings. null values are printed as blank lines unless you use the
+\fB-n\fP option.
 .PP
-Bash variable:
+Bash array (Bash 4+):
 .IP
 .nf
 
-variable=($(cat data.json | jello -rl _.foo))
+mapfile -t variable < <(cat data.json | jello -rl _.foo)
 
 .fi
 .PP
-Bash array variable:
+Bash array (older versions of Bash):
 .IP
 .nf
 
@@ -215,6 +202,13 @@ done < <(cat data.json | jello -rl _.foo)
 
 .fi
 .PP
+For a single value, a regular variable is enough:
+.IP
+.nf
+
+variable=$(cat data.json | jello -r _.foo)
+
+.fi
 .SS Streaming JSON Lines
 .PP
 Normally jello reads all of the input before running the query. With the
@@ -260,7 +254,7 @@ or with a for loop that uses yield to output each result:
 .IP
 .nf
 
-$ cat hosts.jsonl | jello -S \[aq]\e
+$ cat hosts.jsonl | jello -S \[aq]
 for host in _:
     if host.cpu > 50:
         yield {\[dq]name\[dq]: host.name, \[dq]alert\[dq]: \[dq]high cpu\[dq]}\[aq]
@@ -288,7 +282,7 @@ line-by-line text processor, for example to convert log lines to JSON Lines:
 .IP
 .nf
 
-$ cat access.log | jello -SR \[aq]\e
+$ cat access.log | jello -SR \[aq]
 for line in _:
     method, path, code = line.split()
     if int(code) >= 400:
@@ -311,7 +305,7 @@ yielded values are printed as a JSON array:
 .IP
 .nf
 
-$ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -c \[aq]\e
+$ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -c \[aq]
 for n in _.baz:
     yield n * 10\[aq]
 [10,20,30]
@@ -322,7 +316,7 @@ With \fB-l\fP they are printed as lines as they are produced:
 .IP
 .nf
 
-$ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -l \[aq]\e
+$ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -l \[aq]
 for n in _.baz:
     yield n * 10\[aq]
 10
@@ -330,23 +324,21 @@ for n in _.baz:
 30
 
 .fi
-.SS Examples:
+.SH EXAMPLES
 .SS Printing the Grep-able Schema
 .IP
 .nf
 
 $ jc -a | jello -s
 \&_ = {};
-\&_.name = "jc";
-\&_.version = "1.17.2";
-\&_.description = "JSON CLI output utility";
-\&_.author = "Kelly Brazil";
-\&_.author_email = "kellyjonbrazil@gmail.com";
-\&_.website = "https://github.com/kellyjonbrazil/jc";
-\&_.copyright = "(C) 2019-2021 Kelly Brazil";
-\&_.license = "MIT License";
-\&_.parser_count = 80;
+\&_.name = \[dq]jc\[dq];
+\&_.version = \[dq]1.27.1\[dq];
+\&_.description = \[dq]JSON Convert\[dq];
+\&...
 \&_.parsers = [];
+\&_.parsers[0] = {};
+\&_.parsers[0].name = \[dq]acpi\[dq];
+\&_.parsers[0].argument = \[dq]--acpi\[dq];
 \&...
 
 .fi
@@ -354,26 +346,24 @@ $ jc -a | jello -s
 .IP
 .nf
 
-$ jc -a | jello -st
-\&_ = {};                                               //  (object)
-\&_.name = "jc";                                        //  (string)
-\&_.version = "1.17.2";                                 //  (string)
-\&_.description = "JSON CLI output utility";            //  (string)
-\&_.author = "Kelly Brazil";                            //  (string)
-\&_.author_email = "kellyjonbrazil@gmail.com";          //  (string)
-\&_.website = "https://github.com/kellyjonbrazil/jc";   //  (string)
-\&_.copyright = "(C) 2019-2021 Kelly Brazil";           //  (string)
-\&_.license = "MIT License";                            //  (string)
-\&_.parser_count = 80;                                  //  (number)
-\&_.parsers = [];                                       //   (array)
+$ jc dig example.com | jello -st
+\&_ = [];                                                 //   (array)
+\&_[0] = {};                                              //  (object)
+\&_[0].id = 23819;                                        //  (number)
+\&_[0].opcode = \[dq]QUERY\[dq];                                  //  (string)
+\&_[0].flags = [];                                        //   (array)
+\&_[0].flags[0] = \[dq]qr\[dq];                                   //  (string)
 \&...
+\&_[0].question[\[dq]class\[dq]] = \[dq]IN\[dq];                          //  (string)
+\&...
+\&_[0].when_epoch_utc = null;                             //    (null)
 
 .fi
 .SS Printing the JSON Structure
 .IP
 .nf
 
-$ jc dig example.com | jello -st | grep '(object)\e|(array)'
+$ jc dig example.com | jello -st | grep \[aq](object)\e|(array)\[aq]
 \&_ = [];                                               //   (array)
 \&_[0] = {};                                            //  (object)
 \&_[0].flags = [];                                      //   (array)
@@ -390,7 +380,7 @@ $ jc dig example.com | jello -st | grep '(object)\e|(array)'
 .IP
 .nf
 
-$ echo \[aq]{\[dq]t1\[dq]:-30, \[dq]t2\[dq]:-20, \[dq]t3\[dq]:-10, \[dq]t4\[dq]:0}\[aq] | jello \[aq]\[rs]
+$ echo \[aq]{\[dq]t1\[dq]:-30, \[dq]t2\[dq]:-20, \[dq]t3\[dq]:-10, \[dq]t4\[dq]:0}\[aq] | jello \[aq]
 keys = _.keys()
 vals = _.values()
 cel = list(map(lambda x: (float(5)/9)*(x-32), vals))
@@ -408,16 +398,16 @@ dict(zip(keys, cel))\[aq]
 .nf
 
 $ jc -a | jello \[aq]len([entry for entry in _.parsers if \[dq]darwin\[dq] in entry.compatible])\[aq]
-45
+133
 
 .fi
 .SS For Loops
 .PP
-Output as JSON array
+Output as a JSON array:
 .IP
 .nf
 
-$ jc -a | jello \[aq]\[rs]
+$ jc -a | jello \[aq]
 result = []
 for entry in _.parsers:
   if \[dq]darwin\[dq] in entry.compatible:
@@ -426,19 +416,19 @@ result\[aq]
 [
   \[dq]airport\[dq],
   \[dq]airport_s\[dq],
+  \[dq]ansible_list_tags\[dq],
+  \[dq]apachectl\[dq],
   \[dq]arp\[dq],
-  \[dq]crontab\[dq],
-  \[dq]crontab_u\[dq],
   ...
 ]
 
 .fi
 .PP
-Output as bash array
+Output as a bash array:
 .IP
 .nf
 
-$ jc -a | jello -rl \[aq]\[rs]
+$ jc -a | jello -rl \[aq]
 result = []
 for entry in _.parsers:
   if \[dq]darwin\[dq] in entry.compatible:
@@ -446,15 +436,15 @@ for entry in _.parsers:
 result\[aq]
 airport
 airport_s
+ansible_list_tags
+apachectl
 arp
-crontab
-crontab_u
 \&...
 
 .fi
 .SS List and Dictionary Comprehension
 .PP
-Output as JSON array
+Output as a JSON array:
 .IP
 .nf
 
@@ -462,33 +452,32 @@ $ jc -a | jello \[aq][entry.name for entry in _.parsers if \[dq]darwin\[dq] in e
 [
   \[dq]airport\[dq],
   \[dq]airport_s\[dq],
+  \[dq]ansible_list_tags\[dq],
+  \[dq]apachectl\[dq],
   \[dq]arp\[dq],
-  \[dq]crontab\[dq],
-  \[dq]crontab_u\[dq],
   ...
 ]
 
 .fi
 .PP
-Output as bash array
+Output as a bash array:
 .IP
 .nf
 
 $ jc -a | jello -rl \[aq][entry.name for entry in _.parsers if \[dq]darwin\[dq] in entry.compatible]\[aq]
 airport
 airport_s
+ansible_list_tags
+apachectl
 arp
-crontab
-crontab_u
 \&...
 
 .fi
-.SS Environment Variables
+.SS Expressions and Environment Variables
 .IP
 .nf
 
-$ echo \[aq]{\[dq]login_name\[dq]: \[dq]joeuser\[dq]}\[aq] | jello \[aq]\[rs]
-True if os.getenv(\[dq]LOGNAME\[dq]) == _.login_name else False\[aq]
+$ echo \[aq]{\[dq]login_name\[dq]: \[dq]joeuser\[dq]}\[aq] | jello \[aq]os.getenv(\[dq]LOGNAME\[dq]) == _.login_name\[aq]
 true
 
 .fi
@@ -498,17 +487,14 @@ You can import and use your favorite modules to manipulate the data. For example
 .IP
 .nf
 
-$ jc -a | jello \[aq]\[rs]
+$ jc -a | jello \[aq]
 from glom import *
 glom(_, (\[dq]parsers\[dq], [\[dq]name\[dq]]))\[aq]
 [
+  \[dq]acpi\[dq],
   \[dq]airport\[dq],
   \[dq]airport_s\[dq],
-  \[dq]arp\[dq],
-  \[dq]blkid\[dq],
-  \[dq]crontab\[dq],
-  \[dq]crontab_u\[dq],
-  \[dq]csv\[dq],
+  \[dq]amixer\[dq],
   ...
 ]
 
@@ -532,9 +518,8 @@ joe
 other types to a list first, e.g. \fBdotdict(list(csv.DictReader(...)))\fP.
 .SS Non-JSON Data Input (YAML, CSV, etc.)
 .PP
-You can work with other types of data with the \fB-R\fP (raw string input) option. For example,
-if you would like to read in YAML data you can load the data as a raw string, import
-the \fByaml\fP library, and load the string data into \fB_\fP with the \fByaml\fP library:
+Use the \fB-R\fP (raw string input) option to work with other types of data. For
+example, to read YAML, load the input string with the \fByaml\fP library:
 .IP
 .nf
 
@@ -546,57 +531,49 @@ var3: value3
 $ jello -Rr \[aq]
 import yaml
 _ = dotdict(yaml.safe_load(_))
-_.var2
-\[aq] -f values.yaml
-
+_.var2\[aq] -f values.yaml
 value2
 
-.PP
-Note: With the \fB-R\fP option, use \fBdotdict()\fP to add dot notation to the converted data.
-Without it, use bracket notation: \fB_[\[dq]var2\[dq]]\fP
-.IP
-
 .fi
-
 .SH ADVANCED USAGE
 .SS Custom Configuration File
 .PP
-You can use the \fB-i\fP option to initialize the jello environment with your own configuration file. The configuration file accepts valid python code where you can enable/disable \f[C]jello\f[R] options, customize your colors, add \fBimport\fP statements for your favorite modules, and define your own functions.
+You can use the \fB-i\fP option to initialize the jello environment with your own configuration file. The configuration file is Python code where you can enable/disable jello options, customize your colors, add \fBimport\fP statements for your favorite modules, and define your own functions.
 .PP
 The file must be named \fB.jelloconf.py\fP and must be located in the proper directory based on the OS platform:
 .IP
-Linux, unix, macOS: \fB\[ti]/\fP
+Linux, Unix, macOS: \fB\[ti]/\fP
 .IP
 Windows: \fB%appdata%/\fP
 .SS Setting Options
 .PP
-To set jello options in the \fB.jelloconf.py\fP file, import the \fBjello.lib.opts\fP class, add any of the following and set to \fBTrue\fP or \fBFalse\fP:
+To set jello options, import the \fBjello.lib.opts\fP class and set any of the following to \fBTrue\fP or \fBFalse\fP:
 .IP
 .nf
 from jello.lib import opts
 opts.mono = True            # -m option
 opts.compact = True         # -c option
-opts.empty = True           # -e option
 opts.lines = True           # -l option
 opts.raw = True             # -r option
-opts.raw_input = True       # -R option
 opts.force_color = True     # -C option
 opts.nulls = True           # -n option
 opts.schema = True          # -s option
 opts.types = True           # -t option
 .fi
+.RS
+.PP
+Note: The \fB-e\fP, \fB-R\fP, and \fB-S\fP options can only be used on the command line, because the input is loaded before the configuration file is read.
+.RE
 .SS Setting Colors
 .PP
 You can customize the colors by importing the \fBjello.lib.opts\fP class and setting the following variables to one of the following string values: \fBblack\fP, \fBred\fP, \fBgreen\fP, \fByellow\fP, \fBblue\fP, \fBmagenta\fP, \fBcyan\fP, \fBgray\fP, \fBbrightblack\fP, \fBbrightred\fP, \fBbrightgreen\fP, \fBbrightyellow\fP, \fBbrightblue\fP, \fBbrightmagenta\fP, \fBbrightcyan\fP, or \fBwhite\fP.
 .IP
 .nf
-\f[C]
 from jello.lib import opts
 opts.keyname_color = \[aq]blue\[aq]            # Key names
 opts.keyword_color = \[aq]brightblack\[aq]     # true, false, null
 opts.number_color = \[aq]magenta\[aq]          # integers, floats
 opts.string_color = \[aq]green\[aq]            # strings
-\f[R]
 .fi
 .RS
 .PP
@@ -607,25 +584,20 @@ Note: Any colors set via the \fBJELLO_COLORS\fP environment variable will take p
 To import a module (e.g. \fBglom\fP) during initialization, just add the \fBimport\fP statement to your \fB.jelloconf.py\fP file:
 .IP
 .nf
-\f[C]
 from glom import *
-\f[R]
 .fi
 .PP
 Then you can use \fBglom\fP in your jello filters without importing:
 .IP
 .nf
-\f[C]
-$ jc -a | jello -i \[aq]glom(_, \[dq]parsers.25.name\[dq])\[aq]
-\[dq]lsblk\[dq]
-\f[R]
+$ jc -a | jello -i \[aq]glom(_, \[dq]parsers.0.name\[dq])\[aq]
+\[dq]acpi\[dq]
 .fi
 .SS Adding Functions
 .PP
-You can also add functions to your initialization file. For example, you could simplify \fBglom\fP use by adding the following function to \fB.jelloconf.py\fP:
+You can also add functions to your configuration file. For example, you could simplify \fBglom\fP use by adding the following function to \fB.jelloconf.py\fP:
 .IP
 .nf
-\f[C]
 def g(query):
     import glom
     return glom.glom(_, query)
@@ -634,15 +606,9 @@ def g(query):
 Then you can use the following syntax to filter the JSON data:
 .IP
 .nf
-\f[C]
-$ jc -a | jello -i \[aq]g(\[dq]parsers.6.compatible\[dq])\[aq]
+$ jc -a | jello -i \[aq]g(\[dq]parsers.1.compatible\[dq])\[aq]
 [
-  \[dq]linux\[dq],
-  \[dq]darwin\[dq],
-  \[dq]cygwin\[dq],
-  \[dq]win32\[dq],
-  \[dq]aix\[dq],
-  \[dq]freebsd\[dq]
+  \[dq]darwin\[dq]
 ]
 .fi
 .PP
@@ -652,10 +618,9 @@ Or create names for commonly used queries:
 def darwin_compatible():
     result = []
     for entry in _.parsers:
-      if "darwin" in entry.compatible:
-        result.append(entry.name)
+        if "darwin" in entry.compatible:
+            result.append(entry.name)
     return result
-\f[R]
 .fi
 .PP
 Then use the predefined query like so:
@@ -664,10 +629,11 @@ Then use the predefined query like so:
 $ jc -a | jello -i \[aq]darwin_compatible()\[aq]
 [
   \[dq]airport\[dq],
-  \[dq]airport-s\[dq],
-  \[dq]arp\[dq]
+  \[dq]airport_s\[dq],
+  \[dq]ansible_list_tags\[dq],
+  \[dq]apachectl\[dq],
+  ...
 ]
-\f[R]
 .fi
 .PP
 Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation. No import is needed.
@@ -676,12 +642,10 @@ Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation
 In addition to setting custom colors in the \fB.jelloconf.py\fP initialization file, you can also set them via the \fBJELLO_COLORS\fP environment variable. Any colors set in the environment variable will take precedence over any
 colors set in the initialization file.
 .PP
-The \fBJELLO_COLORS\fP environment variable takes four comma separated string values in the following format:
+The \fBJELLO_COLORS\fP environment variable takes four comma-separated colors in the following format:
 .IP
 .nf
-\f[C]
 JELLO_COLORS=<keyname_color>,<keyword_color>,<number_color>,<string_color>
-\f[R]
 .fi
 .PP
 Where colors are: \fBblack\fP, \fBred\fP, \fBgreen\fP,
@@ -694,22 +658,17 @@ Where colors are: \fBblack\fP, \fBred\fP, \fBgreen\fP,
 For example, to set to the default colors:
 .IP
 .nf
-\f[C]
 JELLO_COLORS=blue,brightblack,magenta,green
-\f[R]
 .fi
 .PP
-or
+To change only one color, use \fBdefault\fP for the others:
 .IP
 .nf
-\f[C]
-JELLO_COLORS=default,default,default,default
-\f[R]
+JELLO_COLORS=default,default,red,default
 .fi
-
 .SS Disable Colors via Environment Variable
 .PP
-You can set the \fBNO_COLOR\fP environment variable to any value to disable color output in \fBjello\fP. Note that using the \fB-C\fP option to force color output will override both the \fBNO_COLOR\fP environment variable and the \fB-m\fP option.
+You can set the \fBNO_COLOR\fP environment variable to any non-empty value to disable color output in \fBjello\fP. Note that using the \fB-C\fP option to force color output will override both the \fBNO_COLOR\fP environment variable and the \fB-m\fP option.
 
 .SH AUTHOR
 Kelly Brazil (kellyjonbrazil@gmail.com)
