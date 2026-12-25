@@ -817,6 +817,43 @@ def _tail_value(statement):
     return target
 
 
+def _parse_query(query):
+    """
+    Parse the user's query. The whole query may be indented, e.g. to line up
+    with the shell script it is in.
+
+    An indented query is parsed as the body of an `if` block, instead of
+    removing the indentation from the text, so multi-line strings in the query
+    are not changed. This is only tried if the query doesn't parse as it is.
+    Line numbers always match the query as the user typed it.
+    """
+    try:
+        return ast.parse(query, mode='exec')
+    except SyntaxError:
+        # find the first line with code: a line may also have only a backslash
+        first = next((line for line in query.split('\n')
+                      if line.strip() not in ('', '\\') and not line.strip().startswith('#')), '')
+        if not first.startswith((' ', '\t')):
+            raise
+
+        try:
+            block = ast.parse('if True:\n' + query, mode='exec')
+        except SyntaxError as e:
+            # don't count the added line, also in messages like "'(' on line 2"
+            e.msg = re.sub(r'\bon line (\d+)', lambda m: f'on line {int(m[1]) - 1}', e.msg)
+            if e.lineno:
+                e.lineno -= 1
+            if e.end_lineno:
+                e.end_lineno -= 1
+            raise e from None
+
+        if len(block.body) > 1 or block.body[0].orelse:
+            raise    # a later line is indented less than the first one
+
+    return ast.Module(body=[ast.increment_lineno(node, -1) for node in block.body[0].body],
+                      type_ignores=[])
+
+
 def _compile_query(query):
     """
     Compile the user's query.
@@ -839,7 +876,7 @@ def _compile_query(query):
     the query assigns as global, so the query sees the scope the same way an
     unwrapped query does (e.g. `_ = _.foo` still works).
     """
-    obj = ast.parse(query, mode='exec')
+    obj = _parse_query(query)
     body = obj.body
     if len(body) < 1:
         raise ValueError('No query found.')
