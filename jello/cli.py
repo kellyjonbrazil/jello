@@ -58,6 +58,26 @@ def utf8_stdout():
     sys.stdout.reconfigure(encoding='utf-8')
 
 
+LONG_OPTIONS = {
+    'compact': 'c',
+    'force-color': 'C',
+    'empty': 'e',
+    'file': 'f',
+    'initialize': 'i',
+    'lines': 'l',
+    'monochrome': 'm',
+    'nulls': 'n',
+    'query-file': 'q',
+    'raw': 'r',
+    'raw-input': 'R',
+    'schema': 's',
+    'stream': 'S',
+    'types': 't',
+    'version': 'v',
+    'help': 'h',
+}
+
+
 def print_help():
     print(textwrap.dedent('''\
         jello:  query JSON at the command line with python syntax
@@ -65,27 +85,27 @@ def print_help():
         Usage:  cat data.json | jello [OPTIONS] [QUERY | -q <query_file>]
                 jello [OPTIONS] [QUERY | -q <query_file>] [-f <input_files>]
 
-                -c   compact JSON output
-                -C   force color output even when using pipes (overrides -m)
-                -e   empty data (don't process data from STDIN or file)
-                -f   load input data from JSON file or JSON Lines files
-                -i   initialize environment with .jelloconf.py
-                     located at ~ (linux) or %appdata% (Windows)
-                -l   output as lines suitable for assignment to a bash array
-                     (an iterator/generator result is printed as it is produced)
-                -m   monochrome output
-                -n   print selected null values
-                -q   load query from a file
-                -r   raw string output (no quotes)
-                -R   raw string input (don't auto convert input to dict/list).
-                     With -S, each line is a string
-                -s   print the JSON schema in grep-able format
-                -S   streaming mode: read JSON Lines from STDIN or -f files
-                     one at a time ("_" is an iterator over the values) and
-                     print each item of a list/iterator result as a line
-                -t   print type annotations in schema view
-                -v   version info
-                -h   help
+                -c, --compact       compact JSON output
+                -C, --force-color   force color output even when using pipes (overrides -m)
+                -e, --empty         empty data (don't process data from STDIN or file)
+                -f, --file          load input data from JSON file or JSON Lines files
+                -i, --initialize    initialize environment with .jelloconf.py
+                                    located at ~ (linux) or %appdata% (Windows)
+                -l, --lines         output as lines suitable for assignment to a bash array
+                                    (an iterator/generator result is printed as it is produced)
+                -m, --monochrome    monochrome output
+                -n, --nulls         print selected null values
+                -q, --query-file    load query from a file
+                -r, --raw           raw string output (no quotes)
+                -R, --raw-input     raw string input (don't auto convert input to dict/list).
+                                    With -S, each line is a string
+                -s, --schema        print the JSON schema in grep-able format
+                -S, --stream        streaming mode: read JSON Lines from STDIN or -f files
+                                    one at a time ("_" is an iterator over the values) and
+                                    print each item of a list/iterator result as a line
+                -t, --types         print type annotations in schema view
+                -v, --version       version info
+                -h, --help          help
 
         Use '_' as the input data and use python dict and list bracket syntax
         or dot notation to filter the results and/or rebuild the output.
@@ -220,6 +240,13 @@ def print_json_streaming_error(e, query='', ex_type=None):
     )
 
 
+def read_query_file(path):
+    try:
+        return read_file(path)
+    except Exception as e:
+        print_error(f'jello:  Issue reading query file: {e}')
+
+
 def main(data=None, query='_'):
     # break on ctrl-c keyboard interrupt
     signal.signal(signal.SIGINT, ctrlc)
@@ -238,11 +265,25 @@ def main(data=None, query='_'):
         stdin = get_stdin()
 
     options = []
-    long_options = {}
     arg_section = ''  # can be query_file or data_files
     data_files = []
 
     for arg in sys.argv[1:]:
+        if arg.startswith('--') and not arg_section:
+            name, has_value, value = arg[2:].partition('=')
+            option = LONG_OPTIONS.get(name)
+
+            if option == 'f' and has_value:
+                data_files.append(value)
+                continue
+            if option == 'q' and has_value:
+                query = read_query_file(value)
+                continue
+            if option is None or has_value:
+                print_error(f'jello:  Unknown option: {arg}  (use -h for help)')
+
+            arg = f'-{option}'
+
         if arg == '-q':
             arg_section = 'query_file'
 
@@ -251,32 +292,18 @@ def main(data=None, query='_'):
             arg_section = 'data_files'
 
         elif arg_section == 'query_file':
-            try:
-                query = read_file(arg)
-            except Exception as e:
-                print_error(f'jello:  Issue reading query file: {e}')
-            finally:
-                arg_section = ''
+            query = read_query_file(arg)
+            arg_section = ''
 
         elif arg_section == 'data_files':
             # -f must be the final option: every following argument is a file
             data_files.append(arg)
 
-        elif arg.startswith('-') and not arg.startswith('--'):
-             options.extend(arg[1:])
-             arg_section = ''
-
-        elif arg.startswith('--'):
-            try:
-                k, v = arg[2:].split('=')
-                long_options[k] = int(v)
-                arg_section = ''
-            except Exception:
-                print_help()
+        elif arg.startswith('-'):
+            options.extend(arg[1:])
 
         else:
             query = arg
-            arg_section = ''
 
     opts.compact = opts.compact or 'c' in options
     opts.initialize = opts.initialize or 'i' in options

@@ -96,38 +96,58 @@ $ jello _.foo -f data.json
 
 .fi
 .SS Options
-.IP
-\fB-c\fP compact print JSON output instead of pretty printing
-.IP
-\fB-C\fP force color output even when using pipes (overrides \fB-m\fP and the \fBNO_COLOR\fP env variable)
-.IP
-\fB-e\fP empty data (don't process data from STDIN or file): \fB_\fP is an empty dict (an empty iterator with \fB-S\fP, an empty string with \fB-R\fP)
-.IP
-\fB-f\fP load input data from JSON file or JSON Lines files (must be the final option, if used)
-.IP
-\fB-i\fP initialize environment with a custom config file
-.IP
-\fB-l\fP lines output (suitable for bash array assignment). A generator result is printed as it is produced
-.IP
-\fB-m\fP monochrome output
-.IP
-\fB-n\fP print selected null values
-.IP
-\fB-q\fP load query from a file
-.IP
-\fB-r\fP raw output of selected strings (no quotes)
-.IP
-\fB-R\fP raw string input (don't auto convert input to dict/list). With \fB-S\fP, each line is a string
-.IP
-\fB-s\fP print the JSON schema in grep-able format
-.IP
-\fB-S\fP streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see \fBStreaming JSON Lines\fP)
-.IP
-\fB-t\fP print type annotations in schema view
-.IP
-\fB-h\fP help
-.IP
-\fB-v\fP version info
+.TP
+\fB-c\fP, \fB\-\-compact\fP
+Compact print JSON output instead of pretty printing
+.TP
+\fB-C\fP, \fB\-\-force-color\fP
+Force color output even when using pipes (overrides \fB-m\fP and the \fBNO_COLOR\fP env variable)
+.TP
+\fB-e\fP, \fB\-\-empty\fP
+Empty data (don't process data from STDIN or file): \fB_\fP is an empty dict (an empty iterator with \fB-S\fP, an empty string with \fB-R\fP)
+.TP
+\fB-f\fP, \fB\-\-file\fP
+Load input data from JSON file or JSON Lines files (must be the final option, if used)
+.TP
+\fB-i\fP, \fB\-\-initialize\fP
+Initialize environment with a custom config file
+.TP
+\fB-l\fP, \fB\-\-lines\fP
+Lines output (suitable for bash array assignment). A generator result is printed as it is produced
+.TP
+\fB-m\fP, \fB\-\-monochrome\fP
+Monochrome output
+.TP
+\fB-n\fP, \fB\-\-nulls\fP
+Print selected null values
+.TP
+\fB-q\fP, \fB\-\-query-file\fP
+Load query from a file
+.TP
+\fB-r\fP, \fB\-\-raw\fP
+Raw output of selected strings (no quotes)
+.TP
+\fB-R\fP, \fB\-\-raw-input\fP
+Raw string input (don't auto convert input to dict/list). With \fB-S\fP, each line is a string
+.TP
+\fB-s\fP, \fB\-\-schema\fP
+Print the JSON schema in grep-able format
+.TP
+\fB-S\fP, \fB\-\-stream\fP
+Streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see \fBStreaming JSON Lines\fP)
+.TP
+\fB-t\fP, \fB\-\-types\fP
+Print type annotations in schema view
+.TP
+\fB-h\fP, \fB\-\-help\fP
+Help
+.TP
+\fB-v\fP, \fB\-\-version\fP
+Version info
+.PP
+The file options can also be written as \fB\-\-query-file=<query_file>\fP and
+\fB\-\-file=<input_file>\fP. \fB\-\-file=\fP takes one file, can be repeated, and does not
+need to be the final option.
 
 .SS Simple Examples
 .PP
