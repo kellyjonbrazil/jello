@@ -950,6 +950,7 @@ def _initialize_config_and_options(_, add_to_scope):
 
             # create and import the modified .jelloconf file as a normal module
             jcnf = types.ModuleType('jcnf')
+            jcnf.dotdict = to_dotdict
             exec(jelloconf, jcnf.__dict__)
             jcnf_dict = {f: getattr(jcnf, f) for f in dir(jcnf) if not f.startswith('__')}
 
@@ -986,8 +987,9 @@ def _initialize_config_and_options(_, add_to_scope):
             'Unsetting all colors.'
         ])
 
-    # add any functions in initialization file to the scope
-    scope = {'_': _, 'os': os}
+    # dotdict() gives dicts created in the query dot notation, like _ has. Names
+    # from the initialization file and add_to_scope replace the ones here
+    scope = {'_': _, 'os': os, 'dotdict': to_dotdict}
     scope.update(jcnf_dict)
     if add_to_scope is not None:
         scope.update(add_to_scope)

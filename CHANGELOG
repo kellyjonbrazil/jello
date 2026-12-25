@@ -1,6 +1,7 @@
 jello changelog
 
-20261224 v2.1.1
+20261224 v2.2.0
+- Add `dotdict()` to queries and `.jelloconf.py`, which gives dicts created there dot notation, e.g. `dotdict(json.loads(_.payload)).user.name`
 - Allow a whole query to be indented, e.g. to line up with the shell script it is in. It failed with "IndentationError: unexpected indent"
 
 20261203 v2.1.0

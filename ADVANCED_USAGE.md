@@ -88,6 +88,16 @@ jc -a | jello -i 'darwin_compatible()'
 ]
 ```
 
+Use `dotdict()` on a dict or list a function returns to give it dot notation. No import is needed:
+```python
+def summary():
+    return dotdict({"name": _.name, "parsers": {"count": len(_.parsers)}})
+```
+
+```bash
+jc -a | jello -i 'summary().parsers.count'
+```
+
 Tip: Add a the following to print a message to STDERR in your `.jelloconf.py` file to show when the initialization file is being used:
 ```python
 import sys

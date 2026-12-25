@@ -1,4 +1,4 @@
-.TH jello 1 2026-12-03 2.1.0 "Jello JSON Filter"
+.TH jello 1 2026-12-24 2.2.0 "Jello JSON Filter"
 .SH NAME
 Jello \- Filter JSON and JSON Lines data with Python syntax
 .SH SYNOPSIS
@@ -513,6 +513,23 @@ glom(_, (\[dq]parsers\[dq], [\[dq]name\[dq]]))\[aq]
 ]
 
 .fi
+.SS Dot Notation for Your Own Data
+.PP
+The data in \fB_\fP supports dot notation, but dicts created in the query do not. Use
+\fBdotdict()\fP to add dot notation to them, for example when a value is itself a JSON string:
+.IP
+.nf
+
+$ echo \[aq]{\[dq]id\[dq]: 1, \[dq]payload\[dq]: \[dq]{\e\[dq]user\e\[dq]: {\e\[dq]name\e\[dq]: \e\[dq]joe\e\[dq]}}\[dq]}\[aq] | jello -r \[aq]
+import json
+dotdict(json.loads(_.payload)).user.name\[aq]
+
+joe
+
+.fi
+.PP
+\fBdotdict()\fP returns a copy of a dict or list, with dot notation at every level. Convert
+other types to a list first, e.g. \fBdotdict(list(csv.DictReader(...)))\fP.
 .SS Non-JSON Data Input (YAML, CSV, etc.)
 .PP
 You can work with other types of data with the \fB-R\fP (raw string input) option. For example,
@@ -528,15 +545,15 @@ var3: value3
 
 $ jello -Rr \[aq]
 import yaml
-_ = yaml.safe_load(_)
-_[\[dq]var2\[dq]]
+_ = dotdict(yaml.safe_load(_))
+_.var2
 \[aq] -f values.yaml
 
 value2
 
 .PP
-Note: Dot notation is not supported with the \fB-R\fP option unless the library used to
-convert the raw string supports this. (e.g. \fBpython-benedict\fP)
+Note: With the \fB-R\fP option, use \fBdotdict()\fP to add dot notation to the converted data.
+Without it, use bracket notation: \fB_[\[dq]var2\[dq]]\fP
 .IP
 
 .fi
@@ -652,6 +669,8 @@ $ jc -a | jello -i \[aq]darwin_compatible()\[aq]
 ]
 \f[R]
 .fi
+.PP
+Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation. No import is needed.
 .SS Setting Custom Colors via Environment Variable
 .PP
 In addition to setting custom colors in the \fB.jelloconf.py\fP initialization file, you can also set them via the \fBJELLO_COLORS\fP environment variable. Any colors set in the environment variable will take precedence over any

@@ -248,6 +248,19 @@ for n in _.baz:
 30
 ```
 
+### Dot Notation for Your Own Data
+The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add dot notation to them, for example when a value is itself a JSON string:
+
+```bash
+$ echo '{"id": 1, "payload": "{\"user\": {\"name\": \"joe\"}}"}' | jello -r '
+import json
+dotdict(json.loads(_.payload)).user.name'
+
+joe
+```
+
+`dotdict()` returns a copy of a dict or list, with dot notation at every level. Convert other types to a list first, e.g. `dotdict(list(csv.DictReader(...)))`.
+
 ### Non-JSON Data Input (YAML, CSV, etc.)
 You can work with other types of data with the `-R` (raw string input) option. For example,
 if you would like to read in YAML data you can load the data as a raw string, import
@@ -262,15 +275,15 @@ var3: value3
 
 $ jello -Rr '
 import yaml
-_ = yaml.safe_load(_)
-_["var2"]
+_ = dotdict(yaml.safe_load(_))
+_.var2
 ' -f values.yaml
 
 value2
 ```
 
-> Note: Dot notation is not supported with the `-R` option unless the library used to
-> convert the raw string supports this. (e.g. `python-benedict`)
+> Note: With the `-R` option, use `dotdict()` to add dot notation to the converted data. Without it,
+> use bracket notation: `_["var2"]`
 
 ### Setting Custom Colors via Environment Variable
 Custom colors can be set via the `JELLO_COLORS` environment variable. Any colors set in the environment variable will take precedence over any colors set in the initialization file. (see [Advanced Usage](https://github.com/kellyjonbrazil/jello/blob/master/ADVANCED_USAGE.md))
