@@ -51,6 +51,8 @@ jello [OPTIONS] [QUERY | -q <query_file>] [-f <input_files>]
 `QUERY` is optional and can be most any valid python code. Alternatively, a
 query file can be specified with `-q` to load the query from a file. Within the query, `_` is the sanitized JSON from STDIN presented as a python dict or list of dicts. If `QUERY` is omitted then the original JSON input will simply be pretty printed. You can use dot notation or traditional python bracket notation to access key names.
 
+A multi-line query can be indented as a whole, for example to line up with the shell script it is in.
+
 The output is the value of the last line of the query. If the last line is an assignment, such as `x = 5` or `total += 1`, the output is the assigned variable. If it is another statement, such as a `for` loop or an `import`, the output is `null`.
 
 Values that JSON has no type for are converted when they are printed: tuples, sets, ranges, generators, `map()` and other iterators, dict views (`_.keys()`), and `deque` become arrays; other mappings such as `ChainMap` become objects; dates and times become ISO 8601 strings, and a `timedelta` its total seconds; `Decimal` and `Fraction` become numbers; `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, and IP addresses become strings; an `Enum` becomes its value, and a dataclass an object. NaN and Infinity become `null`. Any other object becomes its `repr()` string, e.g. `"<re.Match object; span=(0, 1), match='a'>"`.

@@ -4406,6 +4406,68 @@ MyIterator()
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))
 
+    def test_indented_query(self):
+        """
+        Test that a whole query can be indented, e.g. inside a shell script
+        """
+        for query in ('\n    {\n        "a": _.a\n    }\n',
+                      '\n    {\n  "a": _.a\n}',
+                      '    x = _.a\n    {"a": x}',
+                      '\n\tx = _.a\n\t{"a": x}\n',
+                      '\n# comment\n    x = _.a\n# comment\n\n    {"a": x}\n  ',
+                      '\r\n    x = _.a\r\n    {"a": x}\r\n',
+                      '\n    if _.a:\n        return {"a": _.a}\n    0',
+                      '\n    from math import *\n    return {"a": floor(_.a)}'):
+            with self.subTest(query=query):
+                self.assertEqual('{"a":1}\n', self._run(['-c', query], '{"a": 1}'))
+
+    def test_indented_query_after_backslash(self):
+        """
+        Test an indented query that starts with a backslash and a newline
+        """
+        self.assertEqual('3\n', self._run(['\\\n    x = _.a\n    x + 2'], '{"a": 1}'))
+
+    def test_indented_query_stream(self):
+        query = '\n    for x in _:\n        yield x.a\n'
+        self.assertEqual('1\n2\n', self._run(['-S', query], '{"a": 1}\n{"a": 2}\n'))
+
+    def test_indented_query_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'query.py')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('    x = _.a\n    x + 1\n')
+            self.assertEqual('2\n', self._run(['-q', path], '{"a": 1}'))
+
+    def test_indented_query_multiline_string(self):
+        """
+        Test that the text of a multi-line string is not changed
+        """
+        query = '\n    x = """\n    a\nb\n  """\n    x'
+        self.assertEqual('"\\n    a\\nb\\n  "\n', self._run([query], '{}'))
+
+    def test_indented_query_error_lines(self):
+        """
+        Test that errors in an indented query have the user's line numbers
+        """
+        error = self._run_error(['\n    x = 1\n    x.foo'], '{}')
+        self.assertIn('Jello query, line 3\n', error)
+
+        error = self._run_error(['\n    x = 1\n    y = = 2'], '{}')
+        self.assertIn('line 3)', error)
+
+        error = self._run_error(['\n    x = 1\n    for i in _:\n    i'], '{}')
+        self.assertIn("after 'for' statement on line 3", ' '.join(error.split()))
+        self.assertIn('line 4)', error)
+
+    def test_uneven_indentation(self):
+        """
+        Test that lines that don't line up are still an error
+        """
+        for query in ('x = 1\n    x', '    x = 1\nx', '    x = 1\n  x', '\\\n    x = 1\nx',
+                      '    x = 1\nelse:\n    x', '\n\tx = 1\n        x'):
+            with self.subTest(query=query):
+                self.assertRegex(self._run_error([query], '{}'), 'IndentationError|TabError|SyntaxError')
+
     def test_add_to_scope(self):
         self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
 
