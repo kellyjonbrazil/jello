@@ -517,7 +517,7 @@ def load_json(data):
             # if json.loads fails, try loading as json lines
             # str.splitlines() also splits on valid JSON string content such as U+2028.
             lines = data.replace('\r', '\n').split('\n') if isinstance(data, str) else data.splitlines()
-            json_dict = [json.loads(i) for i in lines if i.strip()]
+            json_dict = [json.loads(i.strip()) for i in lines if i.strip()]
         except Exception:
             # raise original JSON exception instead of JSON Lines exception
             raise e

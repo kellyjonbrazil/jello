@@ -57,6 +57,10 @@ class MyTests(unittest.TestCase):
                 expected = [{'text': 'a' + separator + 'b'}, {'text': 'c'}]
                 self.assertEqual(load_json(data), expected)
 
+    def test_load_json_text_sequence(self):
+        data = '\x1e{"a":1}\n\x1e{"a":2}\n'
+        self.assertEqual(load_json(data), [{'a': 1}, {'a': 2}])
+
     def test_load_json_lines_with_extra_whitespace(self):
         """
         Test with JSON Lines with extra blank lines and whitespace
