@@ -1,5 +1,8 @@
 jello changelog
 
+20261224 v2.1.1
+- Allow a whole query to be indented, e.g. to line up with the shell script it is in. It failed with "IndentationError: unexpected indent"
+
 20261203 v2.1.0
 - Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory
 - Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works. `jello.dotmap.DotMap` is kept as a name for the new class, so jellex 0.5.7 and earlier still run
