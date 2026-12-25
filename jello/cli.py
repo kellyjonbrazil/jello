@@ -238,7 +238,6 @@ def main(data=None, query='_'):
         stdin = get_stdin()
 
     options = []
-    long_options = {}
     arg_section = ''  # can be query_file or data_files
     data_files = []
 
@@ -267,17 +266,19 @@ def main(data=None, query='_'):
              arg_section = ''
 
         elif arg.startswith('--'):
-            try:
-                k, v = arg[2:].split('=')
-                long_options[k] = int(v)
+            if arg == '--help':
+                options.append('h')
                 arg_section = ''
-            except Exception:
-                print_help()
+            else:
+                print_error(f'jello:  Unknown option: {arg}')
 
         else:
             query = arg
             arg_section = ''
 
+    unknown_options = [o for o in options if o not in 'cCeilmnRrSsthv']
+    if unknown_options:
+        print_error(f'jello:  Unknown or misplaced option: -{unknown_options[0]}')
     opts.compact = opts.compact or 'c' in options
     opts.initialize = opts.initialize or 'i' in options
     opts.lines = opts.lines or 'l' in options
