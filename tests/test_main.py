@@ -4468,6 +4468,49 @@ MyIterator()
             with self.subTest(query=query):
                 self.assertRegex(self._run_error([query], '{}'), 'IndentationError|TabError|SyntaxError')
 
+    def test_dotdict(self):
+        """
+        Test that dotdict() gives dicts created in the query dot notation
+        """
+        query = 'import json\nd = dotdict(json.loads(_.a))\nd.b.c[0].d'
+        self.assertEqual('1\n', self._run([query], '{"a": "{\\"b\\": {\\"c\\": [{\\"d\\": 1}]}}"}'))
+        self.assertEqual('2\n', self._run(['dotdict([{"a": {"b": 2}}])[0].a.b'], '{}'))
+
+    def test_dotdict_raw_input(self):
+        query = 'import json\n_ = dotdict(json.loads(_))\n_.a.b'
+        self.assertEqual('1\n', self._run(['-R', query], '{"a": {"b": 1}}'))
+
+    def test_dotdict_stream(self):
+        query = 'for x in _:\n    y = dotdict({"a": {"b": x.a}})\n    yield y.a.b'
+        self.assertEqual('1\n2\n', self._run(['-S', query], '{"a": 1}\n{"a": 2}\n'))
+
+    def test_dotdict_name_replaced(self):
+        """
+        Test that a query, or add_to_scope, can use the name for something else
+        """
+        self.assertEqual('5\n', self._run(['dotdict = _.a\ndotdict'], '{"a": 5}'))
+        self.assertEqual('5\n', self._run(['dotdict = _.a\nreturn dotdict'], '{"a": 5}'))
+        self.assertEqual(42, jello.lib.pyquery({}, 'dotdict', add_to_scope={'dotdict': 42}))
+
+    def _run_conf(self, conf, args, data):
+        """Run jello -i with the text of a .jelloconf.py file"""
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, '.jelloconf.py'), 'w', encoding='utf-8') as f:
+                f.write(conf)
+            with patch.dict(os.environ, {'HOME': folder, 'APPDATA': folder}):
+                return self._run(['-i'] + args, data)
+
+    def test_dotdict_conf(self):
+        """
+        Test that .jelloconf.py can use dotdict() without importing it
+        """
+        conf = 'def helper(x):\n    return dotdict({"a": {"b": x}})\n'
+        self.assertEqual('1\n', self._run_conf(conf, ['helper(_.x).a.b'], '{"x": 1}'))
+
+    def test_dotdict_conf_replaced(self):
+        conf = 'def dotdict(x):\n    return "mine"\n'
+        self.assertEqual('"mine"\n', self._run_conf(conf, ['dotdict(_)'], '{}'))
+
     def test_add_to_scope(self):
         self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
 
