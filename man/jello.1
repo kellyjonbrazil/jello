@@ -613,6 +613,22 @@ The groups are in the order they first appear, and each one is a list of the
 original items. Items without the key are in the None group. To group by
 anything else, use a function, e.g.
 \fBgroup_by(_, lambda x: x.name[:3])\fP.
+.RS
+.PP
+Note: \fBgroup_by()\fP keeps all of the items in memory and returns when the
+input ends, even with \fB-S\fP.
+.RE
+.PP
+To count items, use Counter instead. It only keeps the counts, so it works well
+with large files in streaming mode:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -S \[aq]
+collections.Counter(x.status for x in _)\[aq]
+{\[dq]up\[dq]:2,\[dq]down\[dq]:1}
+
+.fi
 .SS Dot Notation for Your Own Data
 .PP
 The data in \fB_\fP supports dot notation, but dicts created in the query do

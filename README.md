@@ -314,6 +314,16 @@ cat hosts.jsonl | jello -c '
 
 The groups are in the order they first appear, and each one is a list of the original items. Items without the key are in the `None` group. To group by anything else, use a function, e.g. `group_by(_, lambda x: x.name[:3])`.
 
+> Note: `group_by()` keeps all of the items in memory and returns when the input ends, even with `-S`.
+
+To count items, use `Counter` instead. It only keeps the counts, so it works well with large files in [streaming mode](#streaming-json-lines):
+
+```bash
+cat hosts.jsonl | jello -S 'collections.Counter(x.status for x in _)'
+
+{"up":2,"down":1}
+```
+
 ### Dot Notation for Your Own Data
 The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add it, e.g. `dotdict(yaml.safe_load(_))` in the [YAML example](#non-json-data-input-yaml-csv-etc) below.
 
