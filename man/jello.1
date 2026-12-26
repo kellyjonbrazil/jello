@@ -526,10 +526,97 @@ glom(_, (\[dq]parsers\[dq], [\[dq]name\[dq]]))\[aq]
 ]
 
 .fi
+.SS Non-JSON Data Input (YAML, CSV, etc.)
+.PP
+Use the \fB-R\fP (raw string input) option to work with other types of data. For
+example, to read YAML, load the input string with the \fByaml\fP library:
+.IP
+.nf
+
+$ cat values.yaml
+var1: value1
+var2: value2
+var3: value3
+
+$ jello -Rr \[aq]
+import yaml
+_ = dotdict(yaml.safe_load(_))
+_.var2\[aq] -f values.yaml
+value2
+
+.fi
+.SH HELPER FUNCTIONS
+.PP
+These functions can be used in any query, and in \fB.jelloconf.py\fP:
+.TP
+\fBdig(data, key, ...)\fP
+Get a nested value, or None if any part of the path is missing
+.TP
+\fBdotdict(data)\fP
+Add dot notation to a dict or list created in the query
+.TP
+\fBfromjson(string)\fP
+Parse a JSON string
+.TP
+\fBgroup_by(items, key)\fP
+Group items into a dict of lists
+.PP
+The collections, json, math, os, and re modules can also be used without
+importing them:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -c \[aq]
+[x.name for x in _ if re.search(\[dq]^web\[dq], x.name)]\[aq]
+[\[dq]web1\[dq],\[dq]web2\[dq]]
+
+.fi
+.PP
+If you use one of these names for something else in a query or in
+\fB.jelloconf.py\fP, yours is used instead.
+.SS Values That May Be Missing
+.PP
+\fB_.address.city\fP is an error if there is no address. Use \fBdig()\fP to get
+None instead. Give it each step of the path: a name for a dict key, or a number
+for a list item:
+.IP
+.nf
+
+$ cat people.json
+[
+  {\[dq]name\[dq]: \[dq]joe\[dq], \[dq]address\[dq]: {\[dq]city\[dq]: \[dq]Reno\[dq]}},
+  {\[dq]name\[dq]: \[dq]ann\[dq]}
+]
+
+$ cat people.json | jello -c \[aq]
+[dig(x, \[dq]address\[dq], \[dq]city\[dq]) for x in _]\[aq]
+[\[dq]Reno\[dq],null]
+
+.fi
+.PP
+To get something other than None, add a default, e.g.
+\fBdig(x, \[dq]city\[dq], default=\[dq]unknown\[dq])\fP.
+.SS Grouping
+.PP
+\fBgroup_by()\fP groups the items of a list or iterator by the value of a key:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -c \[aq]
+groups = group_by(_, \[dq]status\[dq])
+{k: [x.name for x in v] for k, v in groups.items()}\[aq]
+{\[dq]up\[dq]:[\[dq]web1\[dq],\[dq]web2\[dq]],\[dq]down\[dq]:[\[dq]db1\[dq]]}
+
+.fi
+.PP
+The groups are in the order they first appear, and each one is a list of the
+original items. Items without the key are in the None group. To group by
+anything else, use a function, e.g.
+\fBgroup_by(_, lambda x: x.name[:3])\fP.
 .SS Dot Notation for Your Own Data
 .PP
 The data in \fB_\fP supports dot notation, but dicts created in the query do
-not. Use \fBdotdict()\fP to add it, as in the YAML example below.
+not. Use \fBdotdict()\fP to add it, as in the YAML example above.
 .PP
 \fBdotdict()\fP returns a copy of a dict or list, with dot notation at every level. Convert
 other types to a list first, e.g. \fBdotdict(list(csv.DictReader(...)))\fP.
@@ -574,25 +661,6 @@ for line in _:
     yield fromjson(line.split(\[dq] \[dq], 1)[1]).msg\[aq]
 started
 disk almost full
-
-.fi
-.SS Non-JSON Data Input (YAML, CSV, etc.)
-.PP
-Use the \fB-R\fP (raw string input) option to work with other types of data. For
-example, to read YAML, load the input string with the \fByaml\fP library:
-.IP
-.nf
-
-$ cat values.yaml
-var1: value1
-var2: value2
-var3: value3
-
-$ jello -Rr \[aq]
-import yaml
-_ = dotdict(yaml.safe_load(_))
-_.var2\[aq] -f values.yaml
-value2
 
 .fi
 .SH ADVANCED USAGE
@@ -696,7 +764,7 @@ $ jc -a | jello -i \[aq]darwin_compatible()\[aq]
 ]
 .fi
 .PP
-Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation, or \fBfromjson()\fP to parse a JSON string. No import is needed.
+The helper functions, such as \fBdig()\fP and \fBgroup_by()\fP, can be used here too. Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation. No import is needed.
 .SS Setting Custom Colors via Environment Variable
 .PP
 In addition to setting custom colors in the \fB.jelloconf.py\fP initialization file, you can also set them via the \fBJELLO_COLORS\fP environment variable. Any colors set in the environment variable will take precedence over any

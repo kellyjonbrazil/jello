@@ -4542,6 +4542,85 @@ MyIterator()
         conf = 'def fromjson(x):\n    return "mine"\n'
         self.assertEqual('"mine"\n', self._run_conf(conf, ['fromjson(_)'], '{}'))
 
+    def test_modules_without_import(self):
+        query = ('[re.sub("a", "b", _.x), math.floor(1.5), json.loads("[1]"), '
+                 'collections.Counter(_.x), os.path.basename("/a/b")]')
+        self.assertEqual('["bb",1,[1],{"a":2},"b"]\n', self._run(['-c', query], '{"x": "aa"}'))
+
+    def test_modules_imported_or_replaced(self):
+        self.assertEqual('3\n', self._run(['import re\nre = 3\nre'], '{}'))
+        self.assertEqual('1\n', self._run(['from math import floor\nfloor(1.5)'], '{}'))
+        self.assertEqual(42, jello.lib.pyquery({}, 're', add_to_scope={'re': 42}))
+
+    def test_dig(self):
+        data = {'a': [{'b': 1}, {'b': None}], 's': 'text', 'n': 5}
+        for path, expected in (
+                (('a', 0, 'b'), 1),
+                (('a', -1), {'b': None}),
+                ((), data),
+                (('x',), 'missing'),
+                (('x', 'y', 0), 'missing'),
+                (('a', 5, 'b'), 'missing'),
+                (('a', 'b'), 'missing'),
+                (('a', 1, 'b', 'c'), 'missing'),
+                (('s', 0), 'missing'),
+                (('n', 'b'), 'missing'),
+                # null in the data is a value, as with dict.get()
+                (('a', 1, 'b'), None)):
+            with self.subTest(path=path):
+                self.assertEqual(expected, jello.lib.dig(data, *path, default='missing'))
+        self.assertIsNone(jello.lib.dig(data, 'x', 'y'))
+
+    def test_dig_query(self):
+        data = '[{"name":"joe","address":{"city":"Reno"}},{"name":"ann"}]'
+        self.assertEqual('["Reno",null]\n', self._run(['-c', '[dig(x, "address", "city") for x in _]'], data))
+
+    def test_dig_iterator(self):
+        """
+        Test that dig() on an iterator is an error, not a missing value
+        """
+        with self.assertRaises(TypeError):
+            jello.lib.dig(iter([1]), 0)
+
+    def test_group_by(self):
+        data = '[{"n":1,"s":"up"},{"n":2,"s":"down"},{"n":3,"s":"up"}]'
+        expected = '{"up":[{"n":1,"s":"up"},{"n":3,"s":"up"}],"down":[{"n":2,"s":"down"}]}\n'
+        self.assertEqual(expected, self._run(['-c', 'group_by(_, "s")'], data))
+        self.assertEqual(expected, self._run(['-c', 'group_by(_, lambda x: x.s)'], data))
+        self.assertEqual('3\n', self._run(['group_by(_, "s").up[1].n'], data))
+        self.assertEqual('{}\n', self._run(['group_by(_, "s")'], '[]'))
+
+    def test_group_by_missing_key(self):
+        self.assertEqual('{"1":[{"a":1}],"null":[{},5,{"a":null}]}\n',
+                         self._run(['-c', 'group_by(_, "a")'], '[{"a":1},{},5,{"a":null}]'))
+
+    def test_group_by_stream(self):
+        query = '{k: len(v) for k, v in group_by(_, "a").items()}'
+        self.assertEqual('{"1":2,"2":1}\n', self._run(['-S', query], '{"a":1}\n{"a":2}\n{"a":1}\n'))
+
+    def test_group_by_not_a_list(self):
+        for items in ({'a': 1}, 'text'):
+            with self.subTest(items=items), self.assertRaisesRegex(TypeError, 'needs a list or iterator'):
+                jello.lib.group_by(items, 'a')
+
+    def test_group_by_not_a_single_value(self):
+        for value in ({'b': 1}, [1]):
+            with self.subTest(value=value), self.assertRaisesRegex(TypeError, 'single values'):
+                jello.lib.group_by([{'a': value}], 'a')
+
+    def test_helpers_replaced(self):
+        for name in ('dig', 'group_by'):
+            with self.subTest(name=name):
+                self.assertEqual('5\n', self._run([f'{name} = _.a\n{name}'], '{"a": 5}'))
+
+    def test_helpers_conf(self):
+        conf = 'def helper():\n    return [dig(_, "a", "b"), len(group_by([_.a], "b")), re.sub("x", "y", "x")]\n'
+        self.assertEqual('[1,1,"y"]\n', self._run_conf(conf, ['-c', 'helper()'], '{"a": {"b": 1}}'))
+
+    def test_helpers_conf_replaced(self):
+        conf = 'def dig(x):\n    return "mine"\n'
+        self.assertEqual('"mine"\n', self._run_conf(conf, ['dig(_)'], '{}'))
+
     def test_dotdict_conf(self):
         """
         Test that .jelloconf.py can use dotdict() without importing it

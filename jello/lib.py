@@ -932,8 +932,60 @@ def fromjson(text):
     return to_dotdict(json.loads(text))
 
 
-# functions that queries and the initialization file can use without an import
-QUERY_HELPERS = {'dotdict': to_dotdict, 'fromjson': fromjson}
+def dig(data, *keys, default=None):
+    """
+    Get a nested value, e.g. dig(_, "a", 0, "b") for _.a[0].b. The result is
+    default if a key or list item in the path is missing, or if a value in
+    the path is not a dict or list.
+    """
+    for key in keys:
+        if data is None or isinstance(data, (str, bytes, int, float)):
+            return default
+        try:
+            data = data[key]
+        except (KeyError, IndexError):
+            return default
+        except TypeError:
+            # a name used on a list. Other errors are mistakes in the query,
+            # e.g. using dig() on the iterator in streaming mode
+            if isinstance(data, (list, tuple)):
+                return default
+            raise
+    return data
+
+
+def group_by(items, key):
+    """
+    Group items into a dict of lists, in the order the groups first appear. key
+    is a key name, or a function that gets an item and returns its group. Items
+    without the key are in the None group.
+    """
+    if isinstance(items, (dict, str, bytes)):
+        kind = 'dict' if isinstance(items, dict) else 'string'
+        raise TypeError(f'group_by() needs a list or iterator of items, not a {kind}')
+    groups = DotDict()
+    for item in items:
+        group = key(item) if callable(key) else dig(item, key)
+        if isinstance(group, (dict, list)):
+            kind = 'dict' if isinstance(group, dict) else 'list'
+            raise TypeError(f'group_by() can only group by single values, e.g. a string or number, not a {kind}')
+        groups.setdefault(group, []).append(item)
+    return groups
+
+
+# names that queries and the initialization file can use without an import. The
+# modules are all used by jello itself, so they don't add to the startup time
+QUERY_HELPERS = {
+    'collections': collections,
+    'json': json,
+    'math': math,
+    'os': os,
+    're': re,
+    'dig': dig,
+    'dotdict': to_dotdict,
+    'fromjson': fromjson,
+    'group_by': group_by
+}
 
 
 def _initialize_config_and_options(_, add_to_scope):
@@ -999,7 +1051,7 @@ def _initialize_config_and_options(_, add_to_scope):
         ])
 
     # names from the initialization file and add_to_scope replace the ones here
-    scope = {'_': _, 'os': os, **QUERY_HELPERS}
+    scope = {'_': _, **QUERY_HELPERS}
     scope.update(jcnf_dict)
     if add_to_scope is not None:
         scope.update(add_to_scope)
