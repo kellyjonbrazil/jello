@@ -63,6 +63,14 @@ class MyTests(unittest.TestCase):
         with self.assertRaises(AttributeError):
             self.d.items = 1
 
+    def test_delete_dict_method_name(self):
+        with self.assertRaises(AttributeError):
+            del self.d.items
+        self.assertEqual(5, self.d['items'])
+        del self.d['items']
+        self.assertNotIn('items', self.d)
+        self.assertTrue(callable(self.d.items))
+
     def test_copy(self):
         self.assertIsInstance(self.d.copy(), DotDict)
         self.assertEqual(2, copy.copy(self.d).x.y)
