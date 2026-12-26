@@ -723,38 +723,18 @@ $ jc -a | jello -i \[aq]glom(_, \[dq]parsers.0.name\[dq])\[aq]
 .fi
 .SS Adding Functions
 .PP
-You can also add functions to your configuration file. For example, you could simplify \fBglom\fP use by adding the following function to \fB.jelloconf.py\fP:
+You can also add functions for your common queries. For example, add this
+function to \fB.jelloconf.py\fP to list the jc parsers that work on a platform:
 .IP
 .nf
-def g(query):
-    import glom
-    return glom.glom(_, query)
+def compatible(platform):
+    return [p.name for p in _.parsers if platform in p.compatible]
 .fi
 .PP
-Then you can use the following syntax to filter the JSON data:
+Then use it in a query:
 .IP
 .nf
-$ jc -a | jello -i \[aq]g(\[dq]parsers.1.compatible\[dq])\[aq]
-[
-  \[dq]darwin\[dq]
-]
-.fi
-.PP
-Or create names for commonly used queries:
-.IP
-.nf
-def darwin_compatible():
-    result = []
-    for entry in _.parsers:
-        if "darwin" in entry.compatible:
-            result.append(entry.name)
-    return result
-.fi
-.PP
-Then use the predefined query like so:
-.IP
-.nf
-$ jc -a | jello -i \[aq]darwin_compatible()\[aq]
+$ jc -a | jello -i \[aq]compatible(\[dq]darwin\[dq])\[aq]
 [
   \[dq]airport\[dq],
   \[dq]airport_s\[dq],

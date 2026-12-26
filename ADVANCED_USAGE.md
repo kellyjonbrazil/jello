@@ -47,35 +47,15 @@ jc -a | jello -i 'glom(_, "parsers.0.name")'
 ```
 
 ### Adding Functions
-You can also add functions to your configuration file. For example, you could simplify `glom` use by adding the following function to `.jelloconf.py`:
+You can also add functions for your common queries. For example, add this function to `.jelloconf.py` to list the `jc` parsers that work on a platform:
 ```python
-def g(query):
-    import glom
-    return glom.glom(_, query)
+def compatible(platform):
+    return [p.name for p in _.parsers if platform in p.compatible]
 ```
 
-Then you can use the following syntax to filter the JSON data:
+Then use it in a query:
 ```bash
-jc -a | jello -i 'g("parsers.1.compatible")'
-
-[
-  "darwin"
-]
-```
-
-Or you can predefine often-used queries by defining them as functions in `.jelloconf.py`:
-```python
-def darwin_compatible():
-    result = []
-    for entry in _.parsers:
-        if "darwin" in entry.compatible:
-            result.append(entry.name)
-    return result
-```
-
-Then you can use the predefined query like so:
-```bash
-jc -a | jello -i 'darwin_compatible()'
+jc -a | jello -i 'compatible("darwin")'
 
 [
   "airport",
