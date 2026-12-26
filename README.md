@@ -265,9 +265,12 @@ for n in _.baz:
 ```
 
 ## Dot Notation for Your Own Data
-The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add it.
+The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add it, e.g. `dotdict(yaml.safe_load(_))` in the [YAML example](#non-json-data-input-yaml-csv-etc) below.
 
-For example, some JSON has values that are strings containing more JSON. AWS Secrets Manager returns secrets this way:
+`dotdict()` returns a copy of a dict or list, with dot notation at every level. Convert other types to a list first, e.g. `dotdict(list(csv.DictReader(...)))`.
+
+## JSON Inside Strings
+Some JSON has values that are strings containing more JSON. For example, AWS Secrets Manager returns secrets this way:
 
 ```bash
 cat secret.json
@@ -278,18 +281,30 @@ cat secret.json
 }
 ```
 
-`_.SecretString` is a string, so parse it with `json.loads()`. That returns a regular dict, and `dotdict()` gives it dot notation:
+Use `fromjson()` to parse the string. The result has dot notation, like `_`:
 
 ```bash
 cat secret.json | jello -r '
-import json
-db = dotdict(json.loads(_.SecretString))
+db = fromjson(_.SecretString)
 f"{db.username}@{db.host}:{db.port}"'
 
 app@db.example.com:5432
 ```
 
-`dotdict()` returns a copy of a dict or list, with dot notation at every level. Convert other types to a list first, e.g. `dotdict(list(csv.DictReader(...)))`.
+It also works with `-R`, for example when log lines have JSON after a prefix:
+
+```bash
+cat app.log
+
+INFO {"msg":"started","port":8080}
+WARN {"msg":"disk almost full","free":"5%"}
+```
+```bash
+cat app.log | jello -SRr '(fromjson(line.split(" ", 1)[1]).msg for line in _)'
+
+started
+disk almost full
+```
 
 ## Non-JSON Data Input (YAML, CSV, etc.)
 Use the `-R` (raw string input) option to work with other types of data. For example, to read YAML, load the input string with the `yaml` library:

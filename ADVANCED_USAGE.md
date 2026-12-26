@@ -86,7 +86,7 @@ jc -a | jello -i 'darwin_compatible()'
 ]
 ```
 
-Use `dotdict()` on a dict or list a function returns to give it dot notation. No import is needed:
+Use `dotdict()` on a dict or list a function returns to give it dot notation, or `fromjson()` to parse a JSON string. No import is needed:
 ```python
 def summary():
     return dotdict({"name": _.name, "parsers": {"count": len(_.parsers)}})

@@ -927,6 +927,15 @@ def _compile_query(query):
     return compile(module, '<string>', mode='exec'), None
 
 
+def fromjson(text):
+    """Parse a JSON string. Dicts in the result, at any depth, have dot notation, like _ has"""
+    return to_dotdict(json.loads(text))
+
+
+# functions that queries and the initialization file can use without an import
+QUERY_HELPERS = {'dotdict': to_dotdict, 'fromjson': fromjson}
+
+
 def _initialize_config_and_options(_, add_to_scope):
     # read initialization file to set colors, options, and user-defined functions
     jelloconf = ''
@@ -952,7 +961,7 @@ def _initialize_config_and_options(_, add_to_scope):
 
             # create and import the modified .jelloconf file as a normal module
             jcnf = types.ModuleType('jcnf')
-            jcnf.dotdict = to_dotdict
+            jcnf.__dict__.update(QUERY_HELPERS)
             exec(jelloconf, jcnf.__dict__)
             jcnf_dict = {f: getattr(jcnf, f) for f in dir(jcnf) if not f.startswith('__')}
 
@@ -989,9 +998,8 @@ def _initialize_config_and_options(_, add_to_scope):
             'Unsetting all colors.'
         ])
 
-    # dotdict() gives dicts created in the query dot notation, like _ has. Names
-    # from the initialization file and add_to_scope replace the ones here
-    scope = {'_': _, 'os': os, 'dotdict': to_dotdict}
+    # names from the initialization file and add_to_scope replace the ones here
+    scope = {'_': _, 'os': os, **QUERY_HELPERS}
     scope.update(jcnf_dict)
     if add_to_scope is not None:
         scope.update(add_to_scope)

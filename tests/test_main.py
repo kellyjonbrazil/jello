@@ -6,6 +6,7 @@ import sys
 import io
 import contextlib
 import copy
+import json
 import tempfile
 import unittest
 from unittest import mock
@@ -4499,6 +4500,47 @@ MyIterator()
                 f.write(conf)
             with patch.dict(os.environ, {'HOME': folder, 'APPDATA': folder}):
                 return self._run(['-i'] + args, data)
+
+    def test_fromjson(self):
+        """
+        Test that fromjson() parses a JSON string, with dot notation at any depth
+        """
+        data = json.dumps({'a': json.dumps({'b': {'c': [{'d': 5}]}})})
+        self.assertEqual('5\n', self._run(['fromjson(_.a).b.c[0].d'], data))
+
+    def test_fromjson_other_values(self):
+        self.assertEqual('[1,"x",null,[2]]\n', self._run(
+            ['-c', '[fromjson(x) for x in _]'], json.dumps(['1', '"x"', 'null', '[2]'])))
+
+    def test_fromjson_nested_string(self):
+        """
+        Test that JSON in a string inside the result is not parsed
+        """
+        data = json.dumps({'a': json.dumps({'b': '{"c": 1}'})})
+        self.assertEqual('{"c": 1}\n', self._run(['-r', 'fromjson(_.a).b'], data))
+
+    def test_fromjson_stream_raw_input(self):
+        data = 'INFO {"msg": "one"}\nWARN {"msg": "two"}\n'
+        query = '(fromjson(line.split(" ", 1)[1]).msg for line in _)'
+        self.assertEqual('one\ntwo\n', self._run(['-SRr', query], data))
+
+    def test_fromjson_invalid(self):
+        with self.assertRaises(json.JSONDecodeError):
+            jello.lib.pyquery({'a': 'hello'}, 'fromjson(_["a"])')
+        with self.assertRaises(TypeError):
+            jello.lib.pyquery({'a': {}}, 'fromjson(_["a"])')
+
+    def test_fromjson_name_replaced(self):
+        self.assertEqual('5\n', self._run(['fromjson = _.a\nfromjson'], '{"a": 5}'))
+        self.assertEqual(42, jello.lib.pyquery({}, 'fromjson', add_to_scope={'fromjson': 42}))
+
+    def test_fromjson_conf(self):
+        conf = 'def helper(x):\n    return fromjson(x).b\n'
+        self.assertEqual('1\n', self._run_conf(conf, ['helper(_.a)'], json.dumps({'a': '{"b": 1}'})))
+
+    def test_fromjson_conf_replaced(self):
+        conf = 'def fromjson(x):\n    return "mine"\n'
+        self.assertEqual('"mine"\n', self._run_conf(conf, ['fromjson(_)'], '{}'))
 
     def test_dotdict_conf(self):
         """

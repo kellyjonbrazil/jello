@@ -529,9 +529,13 @@ glom(_, (\[dq]parsers\[dq], [\[dq]name\[dq]]))\[aq]
 .SS Dot Notation for Your Own Data
 .PP
 The data in \fB_\fP supports dot notation, but dicts created in the query do
-not. Use \fBdotdict()\fP to add it.
+not. Use \fBdotdict()\fP to add it, as in the YAML example below.
 .PP
-For example, some JSON has values that are strings containing more JSON. AWS
+\fBdotdict()\fP returns a copy of a dict or list, with dot notation at every level. Convert
+other types to a list first, e.g. \fBdotdict(list(csv.DictReader(...)))\fP.
+.SS JSON Inside Strings
+.PP
+Some JSON has values that are strings containing more JSON. For example, AWS
 Secrets Manager returns secrets this way:
 .IP
 .nf
@@ -544,21 +548,34 @@ $ cat secret.json
 
 .fi
 .PP
-\fB_.SecretString\fP is a string, so parse it with \fBjson.loads()\fP. That
-returns a regular dict, and \fBdotdict()\fP gives it dot notation:
+Use \fBfromjson()\fP to parse the string. The result has dot notation, like
+\fB_\fP:
 .IP
 .nf
 
 $ cat secret.json | jello -r \[aq]
-import json
-db = dotdict(json.loads(_.SecretString))
+db = fromjson(_.SecretString)
 f\[dq]{db.user}@{db.host}\[dq]\[aq]
 app@db.example.com
 
 .fi
 .PP
-\fBdotdict()\fP returns a copy of a dict or list, with dot notation at every level. Convert
-other types to a list first, e.g. \fBdotdict(list(csv.DictReader(...)))\fP.
+It also works with \fB-R\fP, for example when log lines have JSON after a
+prefix:
+.IP
+.nf
+
+$ cat app.log
+INFO {\[dq]msg\[dq]:\[dq]started\[dq],\[dq]port\[dq]:8080}
+WARN {\[dq]msg\[dq]:\[dq]disk almost full\[dq],\[dq]free\[dq]:\[dq]5%\[dq]}
+
+$ cat app.log | jello -SRr \[aq]
+for line in _:
+    yield fromjson(line.split(\[dq] \[dq], 1)[1]).msg\[aq]
+started
+disk almost full
+
+.fi
 .SS Non-JSON Data Input (YAML, CSV, etc.)
 .PP
 Use the \fB-R\fP (raw string input) option to work with other types of data. For
@@ -679,7 +696,7 @@ $ jc -a | jello -i \[aq]darwin_compatible()\[aq]
 ]
 .fi
 .PP
-Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation. No import is needed.
+Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation, or \fBfromjson()\fP to parse a JSON string. No import is needed.
 .SS Setting Custom Colors via Environment Variable
 .PP
 In addition to setting custom colors in the \fB.jelloconf.py\fP initialization file, you can also set them via the \fBJELLO_COLORS\fP environment variable. Any colors set in the environment variable will take precedence over any
