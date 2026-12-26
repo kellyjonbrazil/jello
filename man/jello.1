@@ -526,39 +526,6 @@ glom(_, (\[dq]parsers\[dq], [\[dq]name\[dq]]))\[aq]
 ]
 
 .fi
-.SS Dot Notation for Your Own Data
-.PP
-The data in \fB_\fP supports dot notation, but dicts created in the query do
-not. Use \fBdotdict()\fP to add it.
-.PP
-For example, some JSON has values that are strings containing more JSON. AWS
-Secrets Manager returns secrets this way:
-.IP
-.nf
-
-$ cat secret.json
-{
-  \[dq]Name\[dq]: \[dq]prod/db\[dq],
-  \[dq]SecretString\[dq]: \[dq]{\e\[dq]user\e\[dq]:\e\[dq]app\e\[dq],\e\[dq]host\e\[dq]:\e\[dq]db.example.com\e\[dq]}\[dq]
-}
-
-.fi
-.PP
-\fB_.SecretString\fP is a string, so parse it with \fBjson.loads()\fP. That
-returns a regular dict, and \fBdotdict()\fP gives it dot notation:
-.IP
-.nf
-
-$ cat secret.json | jello -r \[aq]
-import json
-db = dotdict(json.loads(_.SecretString))
-f\[dq]{db.user}@{db.host}\[dq]\[aq]
-app@db.example.com
-
-.fi
-.PP
-\fBdotdict()\fP returns a copy of a dict or list, with dot notation at every level. Convert
-other types to a list first, e.g. \fBdotdict(list(csv.DictReader(...)))\fP.
 .SS Non-JSON Data Input (YAML, CSV, etc.)
 .PP
 Use the \fB-R\fP (raw string input) option to work with other types of data. For
@@ -576,6 +543,140 @@ import yaml
 _ = dotdict(yaml.safe_load(_))
 _.var2\[aq] -f values.yaml
 value2
+
+.fi
+.SH HELPER FUNCTIONS
+.PP
+These functions can be used in any query, and in \fB.jelloconf.py\fP:
+.TP
+\fBdig(data, key, ...)\fP
+Get a nested value, or None if any part of the path is missing
+.TP
+\fBdotdict(data)\fP
+Add dot notation to a dict or list created in the query
+.TP
+\fBfromjson(string)\fP
+Parse a JSON string
+.TP
+\fBgroup_by(items, key)\fP
+Group items into a dict of lists
+.PP
+The collections, json, math, os, and re modules can also be used without
+importing them:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -c \[aq]
+[x.name for x in _ if re.search(\[dq]^web\[dq], x.name)]\[aq]
+[\[dq]web1\[dq],\[dq]web2\[dq]]
+
+.fi
+.PP
+If you use one of these names for something else in a query or in
+\fB.jelloconf.py\fP, yours is used instead.
+.SS Values That May Be Missing
+.PP
+\fB_.address.city\fP is an error if there is no address. Use \fBdig()\fP to get
+None instead. Give it each step of the path: a name for a dict key, or a number
+for a list item:
+.IP
+.nf
+
+$ cat people.json
+[
+  {\[dq]name\[dq]: \[dq]joe\[dq], \[dq]address\[dq]: {\[dq]city\[dq]: \[dq]Reno\[dq]}},
+  {\[dq]name\[dq]: \[dq]ann\[dq]}
+]
+
+$ cat people.json | jello -c \[aq]
+[dig(x, \[dq]address\[dq], \[dq]city\[dq]) for x in _]\[aq]
+[\[dq]Reno\[dq],null]
+
+.fi
+.PP
+To get something other than None, add a default, e.g.
+\fBdig(x, \[dq]city\[dq], default=\[dq]unknown\[dq])\fP.
+.SS Grouping
+.PP
+\fBgroup_by()\fP groups the items of a list or iterator by the value of a key:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -c \[aq]
+groups = group_by(_, \[dq]status\[dq])
+{k: [x.name for x in v] for k, v in groups.items()}\[aq]
+{\[dq]up\[dq]:[\[dq]web1\[dq],\[dq]web2\[dq]],\[dq]down\[dq]:[\[dq]db1\[dq]]}
+
+.fi
+.PP
+The groups are in the order they first appear, and each one is a list of the
+original items. Items without the key are in the None group. To group by
+anything else, use a function, e.g.
+\fBgroup_by(_, lambda x: x.name[:3])\fP.
+.RS
+.PP
+Note: \fBgroup_by()\fP keeps all of the items in memory and returns when the
+input ends, even with \fB-S\fP.
+.RE
+.PP
+To count items, use Counter instead. It only keeps the counts, so it works well
+with large files in streaming mode:
+.IP
+.nf
+
+$ cat hosts.jsonl | jello -S \[aq]
+collections.Counter(x.status for x in _)\[aq]
+{\[dq]up\[dq]:2,\[dq]down\[dq]:1}
+
+.fi
+.SS Dot Notation for Your Own Data
+.PP
+The data in \fB_\fP supports dot notation, but dicts created in the query do
+not. Use \fBdotdict()\fP to add it, as in the YAML example above.
+.PP
+\fBdotdict()\fP returns a copy of a dict or list, with dot notation at every level. Convert
+other types to a list first, e.g. \fBdotdict(list(csv.DictReader(...)))\fP.
+.SS JSON Inside Strings
+.PP
+Some JSON has values that are strings containing more JSON. For example, AWS
+Secrets Manager returns secrets this way:
+.IP
+.nf
+
+$ cat secret.json
+{
+  \[dq]Name\[dq]: \[dq]prod/db\[dq],
+  \[dq]SecretString\[dq]: \[dq]{\e\[dq]user\e\[dq]:\e\[dq]app\e\[dq],\e\[dq]host\e\[dq]:\e\[dq]db.example.com\e\[dq]}\[dq]
+}
+
+.fi
+.PP
+Use \fBfromjson()\fP to parse the string. The result has dot notation, like
+\fB_\fP:
+.IP
+.nf
+
+$ cat secret.json | jello -r \[aq]
+db = fromjson(_.SecretString)
+f\[dq]{db.user}@{db.host}\[dq]\[aq]
+app@db.example.com
+
+.fi
+.PP
+It also works with \fB-R\fP, for example when log lines have JSON after a
+prefix:
+.IP
+.nf
+
+$ cat app.log
+INFO {\[dq]msg\[dq]:\[dq]started\[dq],\[dq]port\[dq]:8080}
+WARN {\[dq]msg\[dq]:\[dq]disk almost full\[dq],\[dq]free\[dq]:\[dq]5%\[dq]}
+
+$ cat app.log | jello -SRr \[aq]
+for line in _:
+    yield fromjson(line.split(\[dq] \[dq], 1)[1]).msg\[aq]
+started
+disk almost full
 
 .fi
 .SH ADVANCED USAGE
@@ -638,38 +739,18 @@ $ jc -a | jello -i \[aq]glom(_, \[dq]parsers.0.name\[dq])\[aq]
 .fi
 .SS Adding Functions
 .PP
-You can also add functions to your configuration file. For example, you could simplify \fBglom\fP use by adding the following function to \fB.jelloconf.py\fP:
+You can also add functions for your common queries. For example, add this
+function to \fB.jelloconf.py\fP to list the jc parsers that work on a platform:
 .IP
 .nf
-def g(query):
-    import glom
-    return glom.glom(_, query)
+def compatible(platform):
+    return [p.name for p in _.parsers if platform in p.compatible]
 .fi
 .PP
-Then you can use the following syntax to filter the JSON data:
+Then use it in a query:
 .IP
 .nf
-$ jc -a | jello -i \[aq]g(\[dq]parsers.1.compatible\[dq])\[aq]
-[
-  \[dq]darwin\[dq]
-]
-.fi
-.PP
-Or create names for commonly used queries:
-.IP
-.nf
-def darwin_compatible():
-    result = []
-    for entry in _.parsers:
-        if "darwin" in entry.compatible:
-            result.append(entry.name)
-    return result
-.fi
-.PP
-Then use the predefined query like so:
-.IP
-.nf
-$ jc -a | jello -i \[aq]darwin_compatible()\[aq]
+$ jc -a | jello -i \[aq]compatible(\[dq]darwin\[dq])\[aq]
 [
   \[dq]airport\[dq],
   \[dq]airport_s\[dq],
@@ -679,7 +760,7 @@ $ jc -a | jello -i \[aq]darwin_compatible()\[aq]
 ]
 .fi
 .PP
-Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation. No import is needed.
+The helper functions, such as \fBdig()\fP and \fBgroup_by()\fP, can be used here too. Use \fBdotdict()\fP on a dict or list a function returns to give it dot notation. No import is needed.
 .SS Setting Custom Colors via Environment Variable
 .PP
 In addition to setting custom colors in the \fB.jelloconf.py\fP initialization file, you can also set them via the \fBJELLO_COLORS\fP environment variable. Any colors set in the environment variable will take precedence over any

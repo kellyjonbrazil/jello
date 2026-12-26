@@ -264,10 +264,73 @@ for n in _.baz:
 30
 ```
 
-## Dot Notation for Your Own Data
-The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add it.
+## Helper Functions
+These functions can be used in any query, and in [`.jelloconf.py`](#advanced-usage):
 
-For example, some JSON has values that are strings containing more JSON. AWS Secrets Manager returns secrets this way:
+| Function | Description |
+|----------|-------------|
+| `dig(data, key, ...)` | [Get a nested value](#values-that-may-be-missing), or `None` if any part of the path is missing |
+| `dotdict(data)` | [Add dot notation](#dot-notation-for-your-own-data) to a dict or list created in the query |
+| `fromjson(string)` | [Parse a JSON string](#json-inside-strings) |
+| `group_by(items, key)` | [Group items](#grouping) into a dict of lists |
+
+The `collections`, `json`, `math`, `os`, and `re` modules can also be used without importing them:
+```bash
+cat hosts.jsonl | jello -c '[x.name for x in _ if re.search("^web", x.name)]'
+
+["web1","web2"]
+```
+
+If you use one of these names for something else in a query or in `.jelloconf.py`, yours is used instead.
+
+### Values That May Be Missing
+`_.address.city` is an error if there is no `address`. Use `dig()` to get `None` instead. Give it each step of the path: a name for a dict key, or a number for a list item:
+
+```bash
+cat people.json
+
+[
+  {"name": "joe", "address": {"city": "Reno"}},
+  {"name": "ann"}
+]
+```
+```bash
+cat people.json | jello -c '[dig(x, "address", "city") for x in _]'
+
+["Reno",null]
+```
+
+To get something other than `None`, add a default, e.g. `dig(x, "address", "city", default="unknown")`.
+
+### Grouping
+`group_by()` groups the items of a list or iterator by the value of a key. For example, with [hosts.jsonl](#streaming-json-lines):
+
+```bash
+cat hosts.jsonl | jello -c '
+{status: [x.name for x in hosts] for status, hosts in group_by(_, "status").items()}'
+
+{"up":["web1","web2"],"down":["db1"]}
+```
+
+The groups are in the order they first appear, and each one is a list of the original items. Items without the key are in the `None` group. To group by anything else, use a function, e.g. `group_by(_, lambda x: x.name[:3])`.
+
+> Note: `group_by()` keeps all of the items in memory and returns when the input ends, even with `-S`.
+
+To count items, use `Counter` instead. It only keeps the counts, so it works well with large files in [streaming mode](#streaming-json-lines):
+
+```bash
+cat hosts.jsonl | jello -S 'collections.Counter(x.status for x in _)'
+
+{"up":2,"down":1}
+```
+
+### Dot Notation for Your Own Data
+The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add it, e.g. `dotdict(yaml.safe_load(_))` in the [YAML example](#non-json-data-input-yaml-csv-etc) below.
+
+`dotdict()` returns a copy of a dict or list, with dot notation at every level. Convert other types to a list first, e.g. `dotdict(list(csv.DictReader(...)))`.
+
+### JSON Inside Strings
+Some JSON has values that are strings containing more JSON. For example, AWS Secrets Manager returns secrets this way:
 
 ```bash
 cat secret.json
@@ -278,18 +341,30 @@ cat secret.json
 }
 ```
 
-`_.SecretString` is a string, so parse it with `json.loads()`. That returns a regular dict, and `dotdict()` gives it dot notation:
+Use `fromjson()` to parse the string. The result has dot notation, like `_`:
 
 ```bash
 cat secret.json | jello -r '
-import json
-db = dotdict(json.loads(_.SecretString))
+db = fromjson(_.SecretString)
 f"{db.username}@{db.host}:{db.port}"'
 
 app@db.example.com:5432
 ```
 
-`dotdict()` returns a copy of a dict or list, with dot notation at every level. Convert other types to a list first, e.g. `dotdict(list(csv.DictReader(...)))`.
+It also works with `-R`, for example when log lines have JSON after a prefix:
+
+```bash
+cat app.log
+
+INFO {"msg":"started","port":8080}
+WARN {"msg":"disk almost full","free":"5%"}
+```
+```bash
+cat app.log | jello -SRr '(fromjson(line.split(" ", 1)[1]).msg for line in _)'
+
+started
+disk almost full
+```
 
 ## Non-JSON Data Input (YAML, CSV, etc.)
 Use the `-R` (raw string input) option to work with other types of data. For example, to read YAML, load the input string with the `yaml` library:
@@ -516,17 +591,13 @@ result'
 ...
 ```
 
-Here is a more compact version that groups the tweets with `defaultdict` from the standard library, so it only loops over them once. It prints the same users, in the order they first appear:
+Here is a more compact version that uses `group_by()`, so it only loops over the tweets once. It prints the same users, in the order they first appear:
 ```bash
 cat jq_twitter.json | jello -l '
-from collections import defaultdict
-users = defaultdict(list)
-for tweet in _:
-    users[tweet.user.id].append(tweet)
 [{
     "user_id": user,
     "user_name": tweets[-1].user.screen_name,
     "user_followers": tweets[-1].user.followers_count,
     "tweet_ids": ";".join(str(t.id) for t in tweets)
-} for user, tweets in users.items()]'
+} for user, tweets in group_by(_, lambda t: t.user.id).items()]'
 ```
