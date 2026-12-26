@@ -82,38 +82,58 @@ $ jello _.foo -f data.json
 
 .fi
 .SS Options
-.IP
-\fB-c\fP compact print JSON output instead of pretty printing
-.IP
-\fB-C\fP force color output even when using pipes (overrides \fB-m\fP and the \fBNO_COLOR\fP env variable)
-.IP
-\fB-e\fP empty data (don't process data from STDIN or file): \fB_\fP is an empty dict (an empty iterator with \fB-S\fP, an empty string with \fB-R\fP)
-.IP
-\fB-f\fP load input data from JSON file or JSON Lines files (must be the final option, if used)
-.IP
-\fB-i\fP initialize environment with a custom config file
-.IP
-\fB-l\fP lines output (suitable for bash array assignment). A generator result is printed as it is produced
-.IP
-\fB-m\fP monochrome output
-.IP
-\fB-n\fP print selected null values
-.IP
-\fB-q\fP load query from a file
-.IP
-\fB-r\fP raw output of selected strings (no quotes)
-.IP
-\fB-R\fP raw string input (don't auto convert input to dict/list). With \fB-S\fP, each line is a string
-.IP
-\fB-s\fP print the JSON schema in grep-able format
-.IP
-\fB-S\fP streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see \fBStreaming JSON Lines\fP)
-.IP
-\fB-t\fP print type annotations in schema view
-.IP
-\fB-h\fP help
-.IP
-\fB-v\fP version info
+.TP
+\fB-c\fP, \fB\-\-compact\fP
+Compact print JSON output instead of pretty printing
+.TP
+\fB-C\fP, \fB\-\-force-color\fP
+Force color output even when using pipes (overrides \fB-m\fP and the \fBNO_COLOR\fP env variable)
+.TP
+\fB-e\fP, \fB\-\-empty\fP
+Empty data (don't process data from STDIN or file): \fB_\fP is an empty dict (an empty iterator with \fB-S\fP, an empty string with \fB-R\fP)
+.TP
+\fB-f\fP, \fB\-\-file\fP
+Load input data from JSON file or JSON Lines files (must be the final option, if used)
+.TP
+\fB-i\fP, \fB\-\-initialize\fP
+Initialize environment with a custom config file
+.TP
+\fB-l\fP, \fB\-\-lines\fP
+Lines output (suitable for bash array assignment). A generator result is printed as it is produced
+.TP
+\fB-m\fP, \fB\-\-monochrome\fP
+Monochrome output
+.TP
+\fB-n\fP, \fB\-\-nulls\fP
+Print selected null values
+.TP
+\fB-q\fP, \fB\-\-query-file\fP
+Load query from a file
+.TP
+\fB-r\fP, \fB\-\-raw\fP
+Raw output of selected strings (no quotes)
+.TP
+\fB-R\fP, \fB\-\-raw-input\fP
+Raw string input (don't auto convert input to dict/list). With \fB-S\fP, each line is a string
+.TP
+\fB-s\fP, \fB\-\-schema\fP
+Print the JSON schema in grep-able format
+.TP
+\fB-S\fP, \fB\-\-stream\fP
+Streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see \fBStreaming JSON Lines\fP)
+.TP
+\fB-t\fP, \fB\-\-types\fP
+Print type annotations in schema view
+.TP
+\fB-h\fP, \fB\-\-help\fP
+Help
+.TP
+\fB-v\fP, \fB\-\-version\fP
+Version info
+.PP
+The file options can also be written as \fB\-\-query-file=<query_file>\fP and
+\fB\-\-file=<input_file>\fP. \fB\-\-file=\fP takes one file, can be repeated, and does not
+need to be the final option.
 
 .SS Simple Examples
 .PP
@@ -157,9 +177,10 @@ The \fB-l\fP option also allows you to create JSON Lines:
 .IP
 .nf
 
-$ echo \[aq][{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]},{\[dq]fiz\[dq]:\[dq]boo\[dq],\[dq]buz\[dq]:[4,5,6]}]\[aq] | jello -l
-{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}
-{\[dq]fiz\[dq]:\[dq]boo\[dq],\[dq]buz\[dq]:[4,5,6]}
+$ echo \[aq][{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2]},{\[dq]fiz\[dq]:\[dq]boo\[dq],\[dq]buz\[dq]:[3,4]}]\[aq] | \e
+    jello -l
+{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2]}
+{\[dq]fiz\[dq]:\[dq]boo\[dq],\[dq]buz\[dq]:[3,4]}
 
 .fi
 .PP
@@ -244,7 +265,8 @@ Since `\fB_\fP` is an iterator, loop over it with a generator expression:
 .IP
 .nf
 
-$ cat hosts.jsonl | jello -S \[aq](x.name for x in _ if x.status == \[dq]up\[dq])\[aq]
+$ cat hosts.jsonl | jello -S \[aq](x.name for x in _
+    if x.status == \[dq]up\[dq])\[aq]
 \[dq]web1\[dq]
 \[dq]web2\[dq]
 
@@ -266,7 +288,8 @@ A result that is not a list or iterator is printed once:
 .IP
 .nf
 
-$ cat hosts.jsonl | jello -S \[aq]{\[dq]up\[dq]: sum(1 for x in _ if x.status == \[dq]up\[dq])}\[aq]
+$ cat hosts.jsonl | jello -S \[aq]{\[dq]up\[dq]: sum(1 for x in _
+    if x.status == \[dq]up\[dq])}\[aq]
 {\[dq]up\[dq]:2}
 
 .fi
@@ -347,16 +370,16 @@ $ jc -a | jello -s
 .nf
 
 $ jc dig example.com | jello -st
-\&_ = [];                                                 //   (array)
-\&_[0] = {};                                              //  (object)
-\&_[0].id = 23819;                                        //  (number)
-\&_[0].opcode = \[dq]QUERY\[dq];                                  //  (string)
-\&_[0].flags = [];                                        //   (array)
-\&_[0].flags[0] = \[dq]qr\[dq];                                   //  (string)
+\&_ = [];                                              //   (array)
+\&_[0] = {};                                           //  (object)
+\&_[0].id = 23819;                                     //  (number)
+\&_[0].opcode = \[dq]QUERY\[dq];                               //  (string)
+\&_[0].flags = [];                                     //   (array)
+\&_[0].flags[0] = \[dq]qr\[dq];                                //  (string)
 \&...
-\&_[0].question[\[dq]class\[dq]] = \[dq]IN\[dq];                          //  (string)
+\&_[0].question[\[dq]class\[dq]] = \[dq]IN\[dq];                       //  (string)
 \&...
-\&_[0].when_epoch_utc = null;                             //    (null)
+\&_[0].when_epoch_utc = null;                          //    (null)
 
 .fi
 .SS Printing the JSON Structure
@@ -397,7 +420,8 @@ dict(zip(keys, cel))\[aq]
 .IP
 .nf
 
-$ jc -a | jello \[aq]len([entry for entry in _.parsers if \[dq]darwin\[dq] in entry.compatible])\[aq]
+$ jc -a | jello \[aq]len([entry for entry in _.parsers
+    if \[dq]darwin\[dq] in entry.compatible])\[aq]
 133
 
 .fi
@@ -448,7 +472,8 @@ Output as a JSON array:
 .IP
 .nf
 
-$ jc -a | jello \[aq][entry.name for entry in _.parsers if \[dq]darwin\[dq] in entry.compatible]\[aq]
+$ jc -a | jello \[aq][entry.name for entry in _.parsers
+    if \[dq]darwin\[dq] in entry.compatible]\[aq]
 [
   \[dq]airport\[dq],
   \[dq]airport_s\[dq],
@@ -464,7 +489,8 @@ Output as a bash array:
 .IP
 .nf
 
-$ jc -a | jello -rl \[aq][entry.name for entry in _.parsers if \[dq]darwin\[dq] in entry.compatible]\[aq]
+$ jc -a | jello -rl \[aq][entry.name for entry in _.parsers
+    if \[dq]darwin\[dq] in entry.compatible]\[aq]
 airport
 airport_s
 ansible_list_tags
@@ -477,7 +503,8 @@ arp
 .IP
 .nf
 
-$ echo \[aq]{\[dq]login_name\[dq]: \[dq]joeuser\[dq]}\[aq] | jello \[aq]os.getenv(\[dq]LOGNAME\[dq]) == _.login_name\[aq]
+$ echo \[aq]{\[dq]login_name\[dq]: \[dq]joeuser\[dq]}\[aq] | \e
+    jello \[aq]os.getenv(\[dq]LOGNAME\[dq]) == _.login_name\[aq]
 true
 
 .fi
@@ -506,7 +533,8 @@ The data in \fB_\fP supports dot notation, but dicts created in the query do not
 .IP
 .nf
 
-$ echo \[aq]{\[dq]id\[dq]: 1, \[dq]payload\[dq]: \[dq]{\e\[dq]user\e\[dq]: {\e\[dq]name\e\[dq]: \e\[dq]joe\e\[dq]}}\[dq]}\[aq] | jello -r \[aq]
+$ echo \[aq]{\[dq]payload\[dq]: \[dq]{\e\[dq]user\e\[dq]: {\e\[dq]name\e\[dq]: \e\[dq]joe\e\[dq]}}\[dq]}\[aq] | \e
+    jello -r \[aq]
 import json
 dotdict(json.loads(_.payload)).user.name\[aq]
 
@@ -645,7 +673,7 @@ colors set in the initialization file.
 The \fBJELLO_COLORS\fP environment variable takes four comma-separated colors in the following format:
 .IP
 .nf
-JELLO_COLORS=<keyname_color>,<keyword_color>,<number_color>,<string_color>
+JELLO_COLORS=<keyname>,<keyword>,<number>,<string>
 .fi
 .PP
 Where colors are: \fBblack\fP, \fBred\fP, \fBgreen\fP,

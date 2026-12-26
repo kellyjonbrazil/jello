@@ -1,8 +1,10 @@
 jello changelog
 
 20261224 v2.2.0
+- Add a long name for every option, e.g. `--compact` for `-c`. `--query-file=<file>` and `--file=<file>` also work, and `--file=` can be repeated and followed by other options. An unknown long option is now an error instead of printing the help text
 - Add `dotdict()` to queries and `.jelloconf.py`, which gives dicts created there dot notation, e.g. `dotdict(json.loads(_.payload)).user.name`
 - Allow a whole query to be indented, e.g. to line up with the shell script it is in. It failed with "IndentationError: unexpected indent"
+- Fix JSON Lines input failing to load when a string contains a Unicode line separator (U+2028, U+2029, or U+0085). Streaming mode (`-S`) was not affected (by anticipate218, #94)
 
 20261203 v2.1.0
 - Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory

@@ -70,22 +70,26 @@ A multi-line query can be indented as a whole, for example to line up with the s
 > Security note: A query is Python code, and `jello` runs it with the full power of Python: it can import modules, read and write files, and run other programs. The same goes for the `.jelloconf.py` file. Treat a query like any Python script, and don't run queries from untrusted sources. The input data itself is only parsed as JSON (or read as text with `-R`), never run as code.
 
 ### Options
-- `-c` compact print JSON output instead of pretty printing
-- `-C` force color output even when using pipes (overrides `-m` and the `NO_COLOR` env variable)
-- `-e` empty data (don't process data from STDIN or file): `_` is an empty dict (an empty iterator with `-S`, an empty string with `-R`)
-- `-f` load input data from JSON file or JSON Lines files (must be the final option, if used)
-- `-i` initialize environment with a custom config file
-- `-l` lines output (suitable for bash array assignment). A generator result is printed as it is produced
-- `-m` monochrome output
-- `-n` print selected `null` values
-- `-q` load query from a file
-- `-r` raw output of selected strings (no quotes)
-- `-R` raw string input (don't auto convert input to dict/list). With `-S`, each line is a string
-- `-s` print the JSON schema in grep-able format
-- `-S` streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see [Streaming JSON Lines](#streaming-json-lines))
-- `-t` print type annotations in schema view
-- `-h` help
-- `-v` version info
+| Short | Long | Description |
+|-------|------|-------------|
+| `-c` | `--compact` | Compact print JSON output instead of pretty printing |
+| `-C` | `--force-color` | Force color output even when using pipes (overrides `-m` and the `NO_COLOR` env variable) |
+| `-e` | `--empty` | Empty data (don't process data from STDIN or file): `_` is an empty dict (an empty iterator with `-S`, an empty string with `-R`) |
+| `-f` | `--file` | Load input data from JSON file or JSON Lines files (must be the final option, if used) |
+| `-i` | `--initialize` | Initialize environment with a custom config file |
+| `-l` | `--lines` | Lines output (suitable for bash array assignment). A generator result is printed as it is produced |
+| `-m` | `--monochrome` | Monochrome output |
+| `-n` | `--nulls` | Print selected `null` values |
+| `-q` | `--query-file` | Load query from a file |
+| `-r` | `--raw` | Raw output of selected strings (no quotes) |
+| `-R` | `--raw-input` | Raw string input (don't auto convert input to dict/list). With `-S`, each line is a string |
+| `-s` | `--schema` | Print the JSON schema in grep-able format |
+| `-S` | `--stream` | Streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see [Streaming JSON Lines](#streaming-json-lines)) |
+| `-t` | `--types` | Print type annotations in schema view |
+| `-h` | `--help` | Help |
+| `-v` | `--version` | Version info |
+
+The file options can also be written as `--query-file=<query_file>` and `--file=<input_file>`. `--file=` takes one file, can be repeated, and does not need to be the final option.
 
 ### Query Output
 The output is the value of the last line of the query. If the last line is an assignment, such as `x = 5` or `total += 1`, the output is the assigned variable. If it is another statement, such as a `for` loop or an `import`, the output is `null`.
