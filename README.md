@@ -567,16 +567,15 @@ for tweet in _:
     user_ids.add(tweet.user.id)
 result = []
 for user in user_ids:
-    user_profile = {}
+    user_profile = dotdict({})
     tweet_ids = []
     for tweet in _:
         if tweet.user.id == user:
-            user_profile.update({
-                "user_id": user,
-                "user_name": tweet.user.screen_name,
-                "user_followers": tweet.user.followers_count})
+            user_profile.user_id = user
+            user_profile.user_name = tweet.user.screen_name
+            user_profile.user_followers = tweet.user.followers_count
             tweet_ids.append(str(tweet.id))
-    user_profile["tweet_ids"] = ";".join(tweet_ids)
+    user_profile.tweet_ids = ";".join(tweet_ids)
     result.append(user_profile)
 result'
 
