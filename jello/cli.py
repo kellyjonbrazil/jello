@@ -86,23 +86,25 @@ def print_help():
                 jello [OPTIONS] [QUERY | -q <query_file>] [-f <input_files>]
 
                 -c, --compact       compact JSON output
-                -C, --force-color   force color output even when using pipes (overrides -m)
+                -C, --force-color   force color output, even in pipes (overrides -m)
                 -e, --empty         empty data (don't process data from STDIN or file)
                 -f, --file          load input data from JSON file or JSON Lines files
                 -i, --initialize    initialize environment with .jelloconf.py
                                     located at ~ (linux) or %appdata% (Windows)
-                -l, --lines         output as lines suitable for assignment to a bash array
-                                    (an iterator/generator result is printed as it is produced)
+                -l, --lines         output as lines suitable for assignment to a bash
+                                    array (an iterator/generator result is printed as
+                                    it is produced)
                 -m, --monochrome    monochrome output
                 -n, --nulls         print selected null values
                 -q, --query-file    load query from a file
                 -r, --raw           raw string output (no quotes)
-                -R, --raw-input     raw string input (don't auto convert input to dict/list).
-                                    With -S, each line is a string
+                -R, --raw-input     raw string input (don't auto convert input to
+                                    dict/list). With -S, each line is a string
                 -s, --schema        print the JSON schema in grep-able format
-                -S, --stream        streaming mode: read JSON Lines from STDIN or -f files
-                                    one at a time ("_" is an iterator over the values) and
-                                    print each item of a list/iterator result as a line
+                -S, --stream        streaming mode: read JSON Lines from STDIN or -f
+                                    files one at a time ("_" is an iterator over the
+                                    values) and print each item of a list/iterator
+                                    result as a line
                 -t, --types         print type annotations in schema view
                 -v, --version       version info
                 -h, --help          help

@@ -4550,6 +4550,16 @@ MyIterator()
             self.assertRegex(out.getvalue(), rf'(?m)^ +-{letter}, --{name} ')
         self.assertEqual(16, len(set(jello.cli.LONG_OPTIONS.values())))
 
+    def test_help_fits_80_columns(self):
+        """
+        Test that no line of the help text wraps in an 80 column terminal
+        """
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', '-h']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        self.assertEqual([], [line for line in out.getvalue().splitlines() if len(line) > 80])
+
     def test_long_option_version(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', '--version']), \
