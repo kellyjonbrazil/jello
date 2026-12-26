@@ -265,14 +265,28 @@ for n in _.baz:
 ```
 
 ## Dot Notation for Your Own Data
-The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add dot notation to them, for example when a value is itself a JSON string:
+The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add it.
+
+For example, some JSON has values that are strings containing more JSON. AWS Secrets Manager returns secrets this way:
 
 ```bash
-echo '{"id": 1, "payload": "{\"user\": {\"name\": \"joe\"}}"}' | jello -r '
-import json
-dotdict(json.loads(_.payload)).user.name'
+cat secret.json
 
-joe
+{
+  "Name": "prod/db",
+  "SecretString": "{\"username\":\"app\",\"host\":\"db.example.com\",\"port\":5432}"
+}
+```
+
+`_.SecretString` is a string, so parse it with `json.loads()`. That returns a regular dict, and `dotdict()` gives it dot notation:
+
+```bash
+cat secret.json | jello -r '
+import json
+db = dotdict(json.loads(_.SecretString))
+f"{db.username}@{db.host}:{db.port}"'
+
+app@db.example.com:5432
 ```
 
 `dotdict()` returns a copy of a dict or list, with dot notation at every level. Convert other types to a list first, e.g. `dotdict(list(csv.DictReader(...)))`.

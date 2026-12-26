@@ -528,17 +528,32 @@ glom(_, (\[dq]parsers\[dq], [\[dq]name\[dq]]))\[aq]
 .fi
 .SS Dot Notation for Your Own Data
 .PP
-The data in \fB_\fP supports dot notation, but dicts created in the query do not. Use
-\fBdotdict()\fP to add dot notation to them, for example when a value is itself a JSON string:
+The data in \fB_\fP supports dot notation, but dicts created in the query do
+not. Use \fBdotdict()\fP to add it.
+.PP
+For example, some JSON has values that are strings containing more JSON. AWS
+Secrets Manager returns secrets this way:
 .IP
 .nf
 
-$ echo \[aq]{\[dq]payload\[dq]: \[dq]{\e\[dq]user\e\[dq]: {\e\[dq]name\e\[dq]: \e\[dq]joe\e\[dq]}}\[dq]}\[aq] | \e
-    jello -r \[aq]
-import json
-dotdict(json.loads(_.payload)).user.name\[aq]
+$ cat secret.json
+{
+  \[dq]Name\[dq]: \[dq]prod/db\[dq],
+  \[dq]SecretString\[dq]: \[dq]{\e\[dq]user\e\[dq]:\e\[dq]app\e\[dq],\e\[dq]host\e\[dq]:\e\[dq]db.example.com\e\[dq]}\[dq]
+}
 
-joe
+.fi
+.PP
+\fB_.SecretString\fP is a string, so parse it with \fBjson.loads()\fP. That
+returns a regular dict, and \fBdotdict()\fP gives it dot notation:
+.IP
+.nf
+
+$ cat secret.json | jello -r \[aq]
+import json
+db = dotdict(json.loads(_.SecretString))
+f\[dq]{db.user}@{db.host}\[dq]\[aq]
+app@db.example.com
 
 .fi
 .PP
