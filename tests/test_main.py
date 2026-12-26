@@ -4511,6 +4511,83 @@ MyIterator()
         conf = 'def dotdict(x):\n    return "mine"\n'
         self.assertEqual('"mine"\n', self._run_conf(conf, ['dotdict(_)'], '{}'))
 
+    def _reset_opts(self):
+        for name in list(vars(opts)):
+            if not name.startswith('__'):
+                setattr(opts, name, None)
+
+    def test_long_options(self):
+        """
+        Test that each long option does the same as its short option
+        """
+        data = '{"a": "x", "b": null}\n{"a": "y", "b": [1, 2]}\n'
+        for name, letter in jello.cli.LONG_OPTIONS.items():
+            if letter in 'fqhvi':   # tested below
+                continue
+            for extra in ([], ['-l', '[None, "a"]'], ['-s'], ['-c', '-l', 'str(type(_))']):
+                with self.subTest(name=name, extra=extra):
+                    self._reset_opts()
+                    expected = self._run([f'-{letter}'] + extra, data)
+                    self._reset_opts()
+                    self.assertEqual(expected, self._run([f'--{name}'] + extra, data))
+
+    def test_long_options_are_applied(self):
+        self.assertEqual('{"a":1}\n', self._run(['--compact'], '{"a": 1}'))
+        self.assertTrue(opts.compact)
+        self._run(['--force-color', '--nulls', '--raw', '--lines', '--types'], '{"a": 1}')
+        for name in ('force_color', 'nulls', 'raw', 'lines', 'types'):
+            self.assertTrue(getattr(opts, name), name)
+
+    def test_long_options_complete(self):
+        """
+        Test that the help text lists every option with its long name
+        """
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', '--help']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        for name, letter in jello.cli.LONG_OPTIONS.items():
+            self.assertRegex(out.getvalue(), rf'(?m)^ +-{letter}, --{name} ')
+        self.assertEqual(16, len(set(jello.cli.LONG_OPTIONS.values())))
+
+    def test_long_option_version(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', '--version']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        self.assertIn(jello.__version__, out.getvalue())
+
+    def test_long_option_initialize(self):
+        conf = 'def helper():\n    return "conf"\n'
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, '.jelloconf.py'), 'w', encoding='utf-8') as f:
+                f.write(conf)
+            with patch.dict(os.environ, {'HOME': folder, 'APPDATA': folder}):
+                self.assertEqual('"conf"\n', self._run(['--initialize', 'helper()'], '{}'))
+
+    def test_long_file_options(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = {}
+            for name, text in (('q', '[x.a for x in _]'), ('1', '{"a": 1}\n'), ('2', '{"a": 2}\n')):
+                paths[name] = os.path.join(folder, name)
+                with open(paths[name], 'w', encoding='utf-8') as f:
+                    f.write(text)
+            q, one, two = paths['q'], paths['1'], paths['2']
+            for args in (['-c', '--query-file', q, '--file', one, two],
+                         ['-c', f'--query-file={q}', '-f', one, two],
+                         [f'--file={one}', f'--file={two}', f'--query-file={q}', '--compact'],
+                         [f'--file={one}', '-c', '[x.a for x in _]', '-f', two]):
+                with self.subTest(args=args):
+                    self._reset_opts()
+                    self.assertEqual('[1,2]\n', self._run(args, None))
+
+    def test_long_option_errors(self):
+        for arg in ('--nope', '--compact=1', '--nope=1', '--'):
+            with self.subTest(arg=arg):
+                self.assertIn(f'Unknown option: {arg} ', self._run_error([arg], '{}'))
+        self.assertIn('Issue reading query file', self._run_error(['--query-file=/nope/nope'], '{}'))
+        self.assertIn('Issue reading data file', self._run_error(['--file=/nope/nope'], None))
+
     def test_add_to_scope(self):
         self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
 

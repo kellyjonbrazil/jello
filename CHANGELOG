@@ -1,6 +1,7 @@
 jello changelog
 
 20261224 v2.2.0
+- Add a long name for every option, e.g. `--compact` for `-c`. `--query-file=<file>` and `--file=<file>` also work, and `--file=` can be repeated and followed by other options. An unknown long option is now an error instead of printing the help text
 - Add `dotdict()` to queries and `.jelloconf.py`, which gives dicts created there dot notation, e.g. `dotdict(json.loads(_.payload)).user.name`
 - Allow a whole query to be indented, e.g. to line up with the shell script it is in. It failed with "IndentationError: unexpected indent"
 
