@@ -10,6 +10,7 @@ import json
 import math
 import re
 import shutil
+import unicodedata
 from keyword import iskeyword
 from textwrap import TextWrapper
 from jello.dotdict import DotDict, to_dotdict
@@ -30,7 +31,9 @@ except Exception:
 
 def is_valid_variable_name(name: str) -> bool:
     """True if a key can be used with dot notation (_.name)."""
-    return (name.isidentifier() and not iskeyword(name) and not hasattr(DotDict, name)
+    # Python normalizes identifiers while parsing a query, but not string keys.
+    return (name.isidentifier() and unicodedata.is_normalized('NFKC', name)
+            and not iskeyword(name) and not hasattr(DotDict, name)
             and not (name.startswith('__') and name.endswith('__')))
 
 
