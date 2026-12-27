@@ -4621,6 +4621,57 @@ MyIterator()
         conf = 'def dig(x):\n    return "mine"\n'
         self.assertEqual('"mine"\n', self._run_conf(conf, ['dig(_)'], '{}'))
 
+    def _run_conf_error(self, conf, query, data='{"a": 1}'):
+        """Run jello -i with a .jelloconf.py file where it should fail. Returns its error message."""
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, '.jelloconf.py'), 'w', encoding='utf-8') as f:
+                f.write(conf)
+            with patch.dict(os.environ, {'HOME': folder, 'APPDATA': folder}):
+                return self._run_error(['-i', query], data)
+
+    def test_conf_error(self):
+        """
+        Test that an error in .jelloconf.py shows its own line, not a line of the query
+        """
+        error = self._run_conf_error('x = 1\n\nimport no_such_module\n', '_')
+        self.assertIn('.jelloconf.py, line 3\n          import no_such_module\n', error)
+        self.assertIn("No module named 'no_such_module'", error)
+
+    def test_conf_error_in_function(self):
+        for query in ('f()', '1\n2\n3\nf()'):
+            with self.subTest(query=query):
+                error = self._run_conf_error('def f():\n    return 1 / 0\n', query)
+                self.assertIn('.jelloconf.py, line 2\n          return 1 / 0\n', error)
+                self.assertNotIn('Jello query, line', error)
+
+    def test_conf_error_missing_key(self):
+        error = self._run_conf_error('x = 1\ny = _.nope\n', '_')
+        self.assertIn('.jelloconf.py, line 2\n          y = _.nope\n', error)
+
+    def test_conf_error_syntax(self):
+        self.assertIn('(.jelloconf.py, line 2)', self._run_conf_error('x = 1\ndef f(:\n', '_'))
+
+    def test_conf_error_file_not_found(self):
+        """
+        Test that a missing file opened by .jelloconf.py isn't reported as a missing .jelloconf.py
+        """
+        error = self._run_conf_error('open("no_such_file")\n', '_')
+        self.assertIn('no_such_file', error)
+        self.assertNotIn('initialization file not found', error)
+
+    def test_conf_missing(self):
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.dict(os.environ, {'HOME': folder, 'APPDATA': folder}):
+            self.assertIn('initialization file not found', self._run_error(['-i', '_'], '{}'))
+
+    def test_conf_query_error(self):
+        error = self._run_conf_error('def f(x):\n    return x\n', 'f(1)\n1 / 0')
+        self.assertIn('Jello query, line 2\n          1 / 0\n', error)
+        self.assertNotIn('.jelloconf.py', error)
+
+    def test_conf_changes_data(self):
+        self.assertEqual('5\n', self._run_conf('_ = _.a\n', ['_ + 4'], '{"a": 1}'))
+
     def test_dotdict_conf(self):
         """
         Test that .jelloconf.py can use dotdict() without importing it
