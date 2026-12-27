@@ -408,13 +408,26 @@ def _native(value):
     return value
 
 
+class _NeedsPlainOutput(Exception):
+    """The first encoding pass cannot safely consume a one-shot iterator."""
+
+
+def _try_json_default(obj):
+    # A later NaN or Infinity can force a retry, even in a sibling value.
+    if isinstance(obj, collections.abc.Iterator):
+        raise _NeedsPlainOutput
+    return _json_default(obj)
+
+
 def _dumps(obj, **kwargs):
     """
     json.dumps() for all output. NaN and Infinity are not valid JSON: they
-    are printed as null. Only output that contains them is converted again.
+    are printed as null. Use _plain for these values and for nested iterators.
     """
     try:
-        return json.dumps(obj, ensure_ascii=False, allow_nan=False, default=_json_default, **kwargs)
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False, default=_try_json_default, **kwargs)
+    except _NeedsPlainOutput:
+        pass
     except ValueError as e:
         if not str(e).startswith('Out of range float values'):
             raise

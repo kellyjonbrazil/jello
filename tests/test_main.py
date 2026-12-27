@@ -4125,6 +4125,14 @@ MyIterator()
         query = '[float("nan"), float("inf"), {"x": -float("inf")}, (float("nan"),)]'
         self.assertEqual('[null,null,{"x":null},[null]]\n', self._run(['-c', query], '{}'))
 
+    def test_nan_in_nested_iterator(self):
+        query = '{"values": (x for x in [1, float("nan"), 3])}'
+        self.assertEqual('{"values":[1,null,3]}\n', self._run(['-c', query], '{}'))
+
+    def test_infinity_after_nested_iterator(self):
+        query = '[map(int, ["1", "2"]), float("inf")]'
+        self.assertEqual('[[1,2],null]\n', self._run(['-c', query], '{}'))
+
     def test_nan_infinity_single(self):
         self.assertEqual('null\n', self._run(['-n', 'float("nan")'], '{}'))
 
