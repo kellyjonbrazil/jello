@@ -4719,6 +4719,21 @@ MyIterator()
         self.assertIn('Issue reading query file', self._run_error(['--query-file=/nope/nope'], '{}'))
         self.assertIn('Issue reading data file', self._run_error(['--file=/nope/nope'], None))
 
+    def test_unknown_short_option_errors(self):
+        for args, option in ((['-z'], 'z'), (['-cz'], 'z'),
+                             (['-cf', 'data.json'], 'f'), (['-cq', 'query.py'], 'q')):
+            with self.subTest(args=args):
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+                     patch.object(sys, 'argv', ['jello'] + args), \
+                     self.assertRaises(SystemExit) as cm:
+                    jello.cli.main(data='{}')
+                self.assertEqual(1, cm.exception.code)
+                self.assertEqual(
+                    f'jello:  Unknown or misplaced option: -{option}  (use -h for help)\n',
+                    err.getvalue())
+        self.assertEqual('1\n', self._run(['-rl', '_.a'], '{"a": 1}\n'))
+
     def test_add_to_scope(self):
         self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
 
