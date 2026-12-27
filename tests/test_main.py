@@ -6,6 +6,7 @@ import sys
 import io
 import contextlib
 import copy
+import json
 import tempfile
 import unittest
 from unittest import mock
@@ -4405,6 +4406,318 @@ MyIterator()
     def test_return_early(self):
         query = 'if _.a > 1:\n    return "big"\n"small"'
         self.assertEqual('"big"\n', self._run([query], '{"a": 4}'))
+
+    def test_indented_query(self):
+        """
+        Test that a whole query can be indented, e.g. inside a shell script
+        """
+        for query in ('\n    {\n        "a": _.a\n    }\n',
+                      '\n    {\n  "a": _.a\n}',
+                      '    x = _.a\n    {"a": x}',
+                      '\n\tx = _.a\n\t{"a": x}\n',
+                      '\n# comment\n    x = _.a\n# comment\n\n    {"a": x}\n  ',
+                      '\r\n    x = _.a\r\n    {"a": x}\r\n',
+                      '\n    if _.a:\n        return {"a": _.a}\n    0',
+                      '\n    from math import *\n    return {"a": floor(_.a)}'):
+            with self.subTest(query=query):
+                self.assertEqual('{"a":1}\n', self._run(['-c', query], '{"a": 1}'))
+
+    def test_indented_query_after_backslash(self):
+        """
+        Test an indented query that starts with a backslash and a newline
+        """
+        self.assertEqual('3\n', self._run(['\\\n    x = _.a\n    x + 2'], '{"a": 1}'))
+
+    def test_indented_query_stream(self):
+        query = '\n    for x in _:\n        yield x.a\n'
+        self.assertEqual('1\n2\n', self._run(['-S', query], '{"a": 1}\n{"a": 2}\n'))
+
+    def test_indented_query_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'query.py')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('    x = _.a\n    x + 1\n')
+            self.assertEqual('2\n', self._run(['-q', path], '{"a": 1}'))
+
+    def test_indented_query_multiline_string(self):
+        """
+        Test that the text of a multi-line string is not changed
+        """
+        query = '\n    x = """\n    a\nb\n  """\n    x'
+        self.assertEqual('"\\n    a\\nb\\n  "\n', self._run([query], '{}'))
+
+    def test_indented_query_error_lines(self):
+        """
+        Test that errors in an indented query have the user's line numbers
+        """
+        error = self._run_error(['\n    x = 1\n    x.foo'], '{}')
+        self.assertIn('Jello query, line 3\n', error)
+
+        error = self._run_error(['\n    x = 1\n    y = = 2'], '{}')
+        self.assertIn('line 3)', error)
+
+        error = self._run_error(['\n    x = 1\n    for i in _:\n    i'], '{}')
+        self.assertIn("after 'for' statement on line 3", ' '.join(error.split()))
+        self.assertIn('line 4)', error)
+
+    def test_uneven_indentation(self):
+        """
+        Test that lines that don't line up are still an error
+        """
+        for query in ('x = 1\n    x', '    x = 1\nx', '    x = 1\n  x', '\\\n    x = 1\nx',
+                      '    x = 1\nelse:\n    x', '\n\tx = 1\n        x'):
+            with self.subTest(query=query):
+                self.assertRegex(self._run_error([query], '{}'), 'IndentationError|TabError|SyntaxError')
+
+    def test_dotdict(self):
+        """
+        Test that dotdict() gives dicts created in the query dot notation
+        """
+        query = 'import json\nd = dotdict(json.loads(_.a))\nd.b.c[0].d'
+        self.assertEqual('1\n', self._run([query], '{"a": "{\\"b\\": {\\"c\\": [{\\"d\\": 1}]}}"}'))
+        self.assertEqual('2\n', self._run(['dotdict([{"a": {"b": 2}}])[0].a.b'], '{}'))
+
+    def test_dotdict_raw_input(self):
+        query = 'import json\n_ = dotdict(json.loads(_))\n_.a.b'
+        self.assertEqual('1\n', self._run(['-R', query], '{"a": {"b": 1}}'))
+
+    def test_dotdict_stream(self):
+        query = 'for x in _:\n    y = dotdict({"a": {"b": x.a}})\n    yield y.a.b'
+        self.assertEqual('1\n2\n', self._run(['-S', query], '{"a": 1}\n{"a": 2}\n'))
+
+    def test_dotdict_name_replaced(self):
+        """
+        Test that a query, or add_to_scope, can use the name for something else
+        """
+        self.assertEqual('5\n', self._run(['dotdict = _.a\ndotdict'], '{"a": 5}'))
+        self.assertEqual('5\n', self._run(['dotdict = _.a\nreturn dotdict'], '{"a": 5}'))
+        self.assertEqual(42, jello.lib.pyquery({}, 'dotdict', add_to_scope={'dotdict': 42}))
+
+    def _run_conf(self, conf, args, data):
+        """Run jello -i with the text of a .jelloconf.py file"""
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, '.jelloconf.py'), 'w', encoding='utf-8') as f:
+                f.write(conf)
+            with patch.dict(os.environ, {'HOME': folder, 'APPDATA': folder}):
+                return self._run(['-i'] + args, data)
+
+    def test_fromjson(self):
+        """
+        Test that fromjson() parses a JSON string, with dot notation at any depth
+        """
+        data = json.dumps({'a': json.dumps({'b': {'c': [{'d': 5}]}})})
+        self.assertEqual('5\n', self._run(['fromjson(_.a).b.c[0].d'], data))
+
+    def test_fromjson_other_values(self):
+        self.assertEqual('[1,"x",null,[2]]\n', self._run(
+            ['-c', '[fromjson(x) for x in _]'], json.dumps(['1', '"x"', 'null', '[2]'])))
+
+    def test_fromjson_nested_string(self):
+        """
+        Test that JSON in a string inside the result is not parsed
+        """
+        data = json.dumps({'a': json.dumps({'b': '{"c": 1}'})})
+        self.assertEqual('{"c": 1}\n', self._run(['-r', 'fromjson(_.a).b'], data))
+
+    def test_fromjson_stream_raw_input(self):
+        data = 'INFO {"msg": "one"}\nWARN {"msg": "two"}\n'
+        query = '(fromjson(line.split(" ", 1)[1]).msg for line in _)'
+        self.assertEqual('one\ntwo\n', self._run(['-SRr', query], data))
+
+    def test_fromjson_invalid(self):
+        with self.assertRaises(json.JSONDecodeError):
+            jello.lib.pyquery({'a': 'hello'}, 'fromjson(_["a"])')
+        with self.assertRaises(TypeError):
+            jello.lib.pyquery({'a': {}}, 'fromjson(_["a"])')
+
+    def test_fromjson_name_replaced(self):
+        self.assertEqual('5\n', self._run(['fromjson = _.a\nfromjson'], '{"a": 5}'))
+        self.assertEqual(42, jello.lib.pyquery({}, 'fromjson', add_to_scope={'fromjson': 42}))
+
+    def test_fromjson_conf(self):
+        conf = 'def helper(x):\n    return fromjson(x).b\n'
+        self.assertEqual('1\n', self._run_conf(conf, ['helper(_.a)'], json.dumps({'a': '{"b": 1}'})))
+
+    def test_fromjson_conf_replaced(self):
+        conf = 'def fromjson(x):\n    return "mine"\n'
+        self.assertEqual('"mine"\n', self._run_conf(conf, ['fromjson(_)'], '{}'))
+
+    def test_modules_without_import(self):
+        query = ('[re.sub("a", "b", _.x), math.floor(1.5), json.loads("[1]"), '
+                 'collections.Counter(_.x), os.path.basename("/a/b")]')
+        self.assertEqual('["bb",1,[1],{"a":2},"b"]\n', self._run(['-c', query], '{"x": "aa"}'))
+
+    def test_modules_imported_or_replaced(self):
+        self.assertEqual('3\n', self._run(['import re\nre = 3\nre'], '{}'))
+        self.assertEqual('1\n', self._run(['from math import floor\nfloor(1.5)'], '{}'))
+        self.assertEqual(42, jello.lib.pyquery({}, 're', add_to_scope={'re': 42}))
+
+    def test_dig(self):
+        data = {'a': [{'b': 1}, {'b': None}], 's': 'text', 'n': 5}
+        for path, expected in (
+                (('a', 0, 'b'), 1),
+                (('a', -1), {'b': None}),
+                ((), data),
+                (('x',), 'missing'),
+                (('x', 'y', 0), 'missing'),
+                (('a', 5, 'b'), 'missing'),
+                (('a', 'b'), 'missing'),
+                (('a', 1, 'b', 'c'), 'missing'),
+                (('s', 0), 'missing'),
+                (('n', 'b'), 'missing'),
+                # null in the data is a value, as with dict.get()
+                (('a', 1, 'b'), None)):
+            with self.subTest(path=path):
+                self.assertEqual(expected, jello.lib.dig(data, *path, default='missing'))
+        self.assertIsNone(jello.lib.dig(data, 'x', 'y'))
+
+    def test_dig_query(self):
+        data = '[{"name":"joe","address":{"city":"Reno"}},{"name":"ann"}]'
+        self.assertEqual('["Reno",null]\n', self._run(['-c', '[dig(x, "address", "city") for x in _]'], data))
+
+    def test_dig_iterator(self):
+        """
+        Test that dig() on an iterator is an error, not a missing value
+        """
+        with self.assertRaises(TypeError):
+            jello.lib.dig(iter([1]), 0)
+
+    def test_group_by(self):
+        data = '[{"n":1,"s":"up"},{"n":2,"s":"down"},{"n":3,"s":"up"}]'
+        expected = '{"up":[{"n":1,"s":"up"},{"n":3,"s":"up"}],"down":[{"n":2,"s":"down"}]}\n'
+        self.assertEqual(expected, self._run(['-c', 'group_by(_, "s")'], data))
+        self.assertEqual(expected, self._run(['-c', 'group_by(_, lambda x: x.s)'], data))
+        self.assertEqual('3\n', self._run(['group_by(_, "s").up[1].n'], data))
+        self.assertEqual('{}\n', self._run(['group_by(_, "s")'], '[]'))
+
+    def test_group_by_missing_key(self):
+        self.assertEqual('{"1":[{"a":1}],"null":[{},5,{"a":null}]}\n',
+                         self._run(['-c', 'group_by(_, "a")'], '[{"a":1},{},5,{"a":null}]'))
+
+    def test_group_by_stream(self):
+        query = '{k: len(v) for k, v in group_by(_, "a").items()}'
+        self.assertEqual('{"1":2,"2":1}\n', self._run(['-S', query], '{"a":1}\n{"a":2}\n{"a":1}\n'))
+
+    def test_group_by_not_a_list(self):
+        for items in ({'a': 1}, 'text'):
+            with self.subTest(items=items), self.assertRaisesRegex(TypeError, 'needs a list or iterator'):
+                jello.lib.group_by(items, 'a')
+
+    def test_group_by_not_a_single_value(self):
+        for value in ({'b': 1}, [1]):
+            with self.subTest(value=value), self.assertRaisesRegex(TypeError, 'single values'):
+                jello.lib.group_by([{'a': value}], 'a')
+
+    def test_helpers_replaced(self):
+        for name in ('dig', 'group_by'):
+            with self.subTest(name=name):
+                self.assertEqual('5\n', self._run([f'{name} = _.a\n{name}'], '{"a": 5}'))
+
+    def test_helpers_conf(self):
+        conf = 'def helper():\n    return [dig(_, "a", "b"), len(group_by([_.a], "b")), re.sub("x", "y", "x")]\n'
+        self.assertEqual('[1,1,"y"]\n', self._run_conf(conf, ['-c', 'helper()'], '{"a": {"b": 1}}'))
+
+    def test_helpers_conf_replaced(self):
+        conf = 'def dig(x):\n    return "mine"\n'
+        self.assertEqual('"mine"\n', self._run_conf(conf, ['dig(_)'], '{}'))
+
+    def test_dotdict_conf(self):
+        """
+        Test that .jelloconf.py can use dotdict() without importing it
+        """
+        conf = 'def helper(x):\n    return dotdict({"a": {"b": x}})\n'
+        self.assertEqual('1\n', self._run_conf(conf, ['helper(_.x).a.b'], '{"x": 1}'))
+
+    def test_dotdict_conf_replaced(self):
+        conf = 'def dotdict(x):\n    return "mine"\n'
+        self.assertEqual('"mine"\n', self._run_conf(conf, ['dotdict(_)'], '{}'))
+
+    def _reset_opts(self):
+        for name in list(vars(opts)):
+            if not name.startswith('__'):
+                setattr(opts, name, None)
+
+    def test_long_options(self):
+        """
+        Test that each long option does the same as its short option
+        """
+        data = '{"a": "x", "b": null}\n{"a": "y", "b": [1, 2]}\n'
+        for name, letter in jello.cli.LONG_OPTIONS.items():
+            if letter in 'fqhvi':   # tested below
+                continue
+            for extra in ([], ['-l', '[None, "a"]'], ['-s'], ['-c', '-l', 'str(type(_))']):
+                with self.subTest(name=name, extra=extra):
+                    self._reset_opts()
+                    expected = self._run([f'-{letter}'] + extra, data)
+                    self._reset_opts()
+                    self.assertEqual(expected, self._run([f'--{name}'] + extra, data))
+
+    def test_long_options_are_applied(self):
+        self.assertEqual('{"a":1}\n', self._run(['--compact'], '{"a": 1}'))
+        self.assertTrue(opts.compact)
+        self._run(['--force-color', '--nulls', '--raw', '--lines', '--types'], '{"a": 1}')
+        for name in ('force_color', 'nulls', 'raw', 'lines', 'types'):
+            self.assertTrue(getattr(opts, name), name)
+
+    def test_long_options_complete(self):
+        """
+        Test that the help text lists every option with its long name
+        """
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', '--help']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        for name, letter in jello.cli.LONG_OPTIONS.items():
+            self.assertRegex(out.getvalue(), rf'(?m)^ +-{letter}, --{name} ')
+        self.assertEqual(16, len(set(jello.cli.LONG_OPTIONS.values())))
+
+    def test_help_fits_80_columns(self):
+        """
+        Test that no line of the help text wraps in an 80 column terminal
+        """
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', '-h']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        self.assertEqual([], [line for line in out.getvalue().splitlines() if len(line) > 80])
+
+    def test_long_option_version(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', '--version']), \
+             self.assertRaises(SystemExit):
+            jello.cli.main(data='{}')
+        self.assertIn(jello.__version__, out.getvalue())
+
+    def test_long_option_initialize(self):
+        conf = 'def helper():\n    return "conf"\n'
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, '.jelloconf.py'), 'w', encoding='utf-8') as f:
+                f.write(conf)
+            with patch.dict(os.environ, {'HOME': folder, 'APPDATA': folder}):
+                self.assertEqual('"conf"\n', self._run(['--initialize', 'helper()'], '{}'))
+
+    def test_long_file_options(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = {}
+            for name, text in (('q', '[x.a for x in _]'), ('1', '{"a": 1}\n'), ('2', '{"a": 2}\n')):
+                paths[name] = os.path.join(folder, name)
+                with open(paths[name], 'w', encoding='utf-8') as f:
+                    f.write(text)
+            q, one, two = paths['q'], paths['1'], paths['2']
+            for args in (['-c', '--query-file', q, '--file', one, two],
+                         ['-c', f'--query-file={q}', '-f', one, two],
+                         [f'--file={one}', f'--file={two}', f'--query-file={q}', '--compact'],
+                         [f'--file={one}', '-c', '[x.a for x in _]', '-f', two]):
+                with self.subTest(args=args):
+                    self._reset_opts()
+                    self.assertEqual('[1,2]\n', self._run(args, None))
+
+    def test_long_option_errors(self):
+        for arg in ('--nope', '--compact=1', '--nope=1', '--'):
+            with self.subTest(arg=arg):
+                self.assertIn(f'Unknown option: {arg} ', self._run_error([arg], '{}'))
+        self.assertIn('Issue reading query file', self._run_error(['--query-file=/nope/nope'], '{}'))
+        self.assertIn('Issue reading data file', self._run_error(['--file=/nope/nope'], None))
 
     def test_add_to_scope(self):
         self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))

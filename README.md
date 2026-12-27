@@ -1,27 +1,25 @@
+# jello
 [![Pypi](https://img.shields.io/pypi/v/jello.svg)](https://pypi.org/project/jello/)
 
->See [Streaming with Jello](https://blog.kellybrazil.com/2026/12/01/streaming-with-jello-part-1/) for a tutorial on how to use the new streaming feature.
->
->Built on `jello`:
->- [Jello Explorer](https://github.com/kellyjonbrazil/jellex) (aka `jellex`) interactive TUI
->- `jello` [web demo](https://jello-web.onrender.com)
-
-# jello
 Filter JSON and JSON Lines data with Python syntax
 
-`jello` is similar to `jq` in that it processes JSON and JSON Lines data except `jello` uses standard python dict and list syntax.
+> New to streaming mode? See the [Streaming with Jello](https://blog.kellybrazil.com/2026/12/01/streaming-with-jello-part-1/) tutorial.
+>
+> Built on `jello`:
+> - [Jello Explorer](https://github.com/kellyjonbrazil/jellex) (`jellex`), an interactive TUI that shows your filter results, and any errors, in real time
+> - `jello` [web demo](https://jello-web.onrender.com)
 
-JSON or JSON Lines can be piped into `jello` via STDIN or can be loaded from a JSON file or JSON Lines files (JSON Lines are automatically slurped into a list of dictionaries). Once loaded, the data is available as a python list or dictionary object named '`_`'. Processed data can be output as JSON, JSON Lines, bash array lines, or a grep-able schema. Large or never-ending JSON Lines input can be processed one line at a time in [streaming mode](#streaming-json-lines) (`-S`).
+`jello` is similar to `jq` in that it processes JSON and JSON Lines data except `jello` uses standard Python dict and list syntax.
+
+JSON or JSON Lines can be piped into `jello` via STDIN or loaded from files. JSON Lines are automatically slurped into a list of dictionaries. Once loaded, the data is available as a Python list or dictionary named `_`. Results can be output as JSON, JSON Lines, bash array lines, or a grep-able schema. Large or never-ending JSON Lines input can be processed one line at a time in [streaming mode](#streaming-json-lines) (`-S`).
 
 For more information on the motivations for this project, see my [blog post](https://blog.kellybrazil.com/2020/03/25/jello-the-jq-alternative-for-pythonistas/).
 
 ## Install
-You can install `jello` via `pip`, via OS Package Repository, MSI installer for Windows, or by downloading the correct binary for your architecture and running it anywhere on your filesystem.
+You can install `jello` with `pip`, from an OS package repository, or by downloading a binary or Windows MSI installer.
 
-### Pip (macOS, linux, unix, Windows)
-For the most up-to-date version and the most cross-platform option, use `pip` or `pip3` to download and install `jello` directly from [PyPi](https://pypi.org/project/jello/):
-
-[![Pypi](https://img.shields.io/pypi/v/jello.svg)](https://pypi.org/project/jello/)
+### Pip (macOS, Linux, Unix, Windows)
+`pip` works on every platform and always has the latest version from [PyPI](https://pypi.org/project/jello/):
 
 ```bash
 pip3 install jello
@@ -33,31 +31,24 @@ pip3 install jello
 
 | OS                    | Command                  |
 |-----------------------|--------------------------|
-| Debian/Ubuntu linux   | `apt-get install jello`  |
-| Fedora linux          | `dnf install jello`      |
-| Arch linux            | `pacman -S jello`        |
+| Debian/Ubuntu Linux   | `apt-get install jello`  |
+| Fedora Linux          | `dnf install jello`      |
+| Arch Linux            | `pacman -S jello`        |
 | macOS                 | `brew install jello`     |
 
 > For more OS packages, see https://repology.org/project/jello/versions.
 
-See [Releases](https://github.com/kellyjonbrazil/jello/releases) on Github for MSI packages and binaries.
+See [Releases](https://github.com/kellyjonbrazil/jello/releases) on GitHub for MSI packages and binaries.
 
-### Usage
+## Usage
 ```
 cat data.json | jello [OPTIONS] [QUERY | -q <query_file>]
 
 jello [OPTIONS] [QUERY | -q <query_file>] [-f <input_files>]
 ```
-`QUERY` is optional and can be most any valid python code. Alternatively, a
-query file can be specified with `-q` to load the query from a file. Within the query, `_` is the sanitized JSON from STDIN presented as a python dict or list of dicts. If `QUERY` is omitted then the original JSON input will simply be pretty printed. You can use dot notation or traditional python bracket notation to access key names.
+`QUERY` can be almost any valid Python code. It can also be loaded from a file with `-q`. If there is no query, the JSON input is pretty printed.
 
-The output is the value of the last line of the query. If the last line is an assignment, such as `x = 5` or `total += 1`, the output is the assigned variable. If it is another statement, such as a `for` loop or an `import`, the output is `null`.
-
-Values that JSON has no type for are converted when they are printed: tuples, sets, ranges, generators, `map()` and other iterators, dict views (`_.keys()`), and `deque` become arrays; other mappings such as `ChainMap` become objects; dates and times become ISO 8601 strings, and a `timedelta` its total seconds; `Decimal` and `Fraction` become numbers; `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, and IP addresses become strings; an `Enum` becomes its value, and a dataclass an object. NaN and Infinity become `null`. Any other object becomes its `repr()` string, e.g. `"<re.Match object; span=(0, 1), match='a'>"`.
-
-> Note: Reserved key names that cannot be accessed using dot notation can be accessed via standard python dictionary notation. (e.g. `_.foo["get"]` instead of `_.foo.get`)
-
-> Security note: A query is Python code, and jello runs it with the full power of Python: it can import modules, read and write files, and run other programs. The same goes for the `.jelloconf.py` file. Treat a query like any Python script, and don't run queries from untrusted sources. The input data itself is only parsed as JSON (or read as text with `-R`), never run as code.
+In the query, `_` is the input data as a Python dict or list. Use dot notation or Python bracket notation to access keys.
 
 A simple query:
 ```bash
@@ -72,26 +63,53 @@ or
 jello '_["foo"]' -f data.json
 ```
 
-#### Options
-- `-c` compact print JSON output instead of pretty printing
-- `-C` force color output even when using pipes (overrides `-m` and the `NO_COLOR` env variable)
-- `-e` empty data (don't process data from STDIN or file): `_` is an empty dict (an empty iterator with `-S`, an empty string with `-R`)
-- `-f` load input data from JSON file or JSON Lines files (must be the final option, if used)
-- `-i` initialize environment with a custom config file
-- `-l` lines output (suitable for bash array assignment). A generator result is printed as it is produced
-- `-m` monochrome output
-- `-n` print selected `null` values
-- `-q` load query from a file
-- `-r` raw output of selected strings (no quotes)
-- `-R` raw string input (don't auto convert input to dict/list). With `-S`, each line is a string
-- `-s` print the JSON schema in grep-able format
-- `-S` streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see [Streaming JSON Lines](#streaming-json-lines))
-- `-t` print type annotations in schema view
-- `-h` help
-- `-v` version info
+A multi-line query can be indented as a whole, for example to line up with the shell script it is in.
 
-#### Simple Examples
-`jello` simply pretty prints the JSON if there are no options  or query passed:
+> Note: Keys with the same name as a dict method must use bracket notation, e.g. `_.foo["get"]` instead of `_.foo.get`.
+
+> Security note: A query is Python code, and `jello` runs it with the full power of Python: it can import modules, read and write files, and run other programs. The same goes for the `.jelloconf.py` file. Treat a query like any Python script, and don't run queries from untrusted sources. The input data itself is only parsed as JSON (or read as text with `-R`), never run as code.
+
+### Options
+| Short | Long | Description |
+|-------|------|-------------|
+| `-c` | `--compact` | Compact print JSON output instead of pretty printing |
+| `-C` | `--force-color` | Force color output even when using pipes (overrides `-m` and the `NO_COLOR` env variable) |
+| `-e` | `--empty` | Empty data (don't process data from STDIN or file): `_` is an empty dict (an empty iterator with `-S`, an empty string with `-R`) |
+| `-f` | `--file` | Load input data from JSON file or JSON Lines files (must be the final option, if used) |
+| `-i` | `--initialize` | Initialize environment with a custom config file |
+| `-l` | `--lines` | Lines output (suitable for bash array assignment). A generator result is printed as it is produced |
+| `-m` | `--monochrome` | Monochrome output |
+| `-n` | `--nulls` | Print selected `null` values |
+| `-q` | `--query-file` | Load query from a file |
+| `-r` | `--raw` | Raw output of selected strings (no quotes) |
+| `-R` | `--raw-input` | Raw string input (don't auto convert input to dict/list). With `-S`, each line is a string |
+| `-s` | `--schema` | Print the JSON schema in grep-able format |
+| `-S` | `--stream` | Streaming mode: read JSON Lines one value at a time and print results as JSON Lines as they are produced (see [Streaming JSON Lines](#streaming-json-lines)) |
+| `-t` | `--types` | Print type annotations in schema view |
+| `-h` | `--help` | Help |
+| `-v` | `--version` | Version info |
+
+The file options can also be written as `--query-file=<query_file>` and `--file=<input_file>`. `--file=` takes one file, can be repeated, and does not need to be the final option.
+
+### Query Output
+The output is the value of the last line of the query. If the last line is an assignment, such as `x = 5` or `total += 1`, the output is the assigned variable. If it is another statement, such as a `for` loop or an `import`, the output is `null`.
+
+Values that JSON has no type for are converted when they are printed:
+
+| Python value | JSON output |
+|--------------|-------------|
+| Tuples, sets, ranges, `deque`, dict views (`_.keys()`), generators, `map()`, and other iterators | Array |
+| `ChainMap` and other mappings, dataclasses | Object |
+| Dates and times | ISO 8601 string |
+| `timedelta` | Total seconds |
+| `Decimal`, `Fraction` | Number |
+| `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, IP addresses | String |
+| `Enum` | Its value |
+| NaN, Infinity | `null` |
+| Any other object | Its `repr()` string, e.g. `"<re.Match object; span=(0, 1), match='a'>"` |
+
+### Simple Examples
+`jello` pretty prints the JSON if there are no options or query:
 ```bash
 echo '{"foo":"bar","baz":[1,2,3]}' | jello
 
@@ -141,29 +159,29 @@ _.baz[1] = 2;
 _.baz[2] = 3;
 ```
 
-#### Assigning Results to a Bash Array
+### Assigning Results to a Bash Array
 
-Use the `-l` option to print JSON array output in a manner suitable to be assigned to a bash array. The `-r` option can be used to remove quotation marks around strings. If you want `null` values to be printed as `null`, use the `-n` option, otherwise they are printed as blank lines.
+Use the `-l` option to print each item of an array on its own line, so the result can be assigned to a bash array. Add `-r` to remove the quotation marks around strings. `null` values are printed as blank lines unless you use the `-n` option.
 
-Bash variable:
-```
-variable=($(cat data.json | jello -rl _.foo))
-```
-
-Bash array variable (Bash 4+):
-```
+Bash array (Bash 4+):
+```bash
 mapfile -t variable < <(cat data.json | jello -rl _.foo)
 ```
 
-Bash array variable (older versions of Bash):
-```
+Bash array (older versions of Bash):
+```bash
 variable=()
 while read -r value; do
     variable+=("$value")
 done < <(cat data.json | jello -rl _.foo)
 ```
 
-### Streaming JSON Lines
+For a single value, a regular variable is enough:
+```bash
+variable=$(cat data.json | jello -r _.foo)
+```
+
+## Streaming JSON Lines
 
 Normally `jello` reads all of the input before running the query. With the `-S` option, `jello` runs in streaming mode: JSON Lines input from STDIN or `-f` files is read one line at a time, and `_` is an iterator over the input values instead of a list. Each item of a list or iterator result is printed as a line as soon as it is produced, in the same format as `-l`. This keeps memory use low for large files and works with never-ending input like `tail -f`.
 
@@ -193,7 +211,7 @@ cat hosts.jsonl | jello -S '(x.name for x in _ if x.status == "up")'
 
 or with a `for` loop that uses `yield` to output each result:
 ```bash
-cat hosts.jsonl | jello -S '\
+cat hosts.jsonl | jello -S '
 for host in _:
     if host.cpu > 50:
         yield {"name": host.name, "alert": "high cpu"}'
@@ -212,7 +230,7 @@ Streaming output is always compact (one value per line). The `-r` and `-n` optio
 
 With `-R`, each input line is a string instead of being parsed as JSON (without its line ending; blank lines are kept). This turns `jello` into a line-by-line text processor, for example to convert log lines to JSON Lines:
 ```bash
-cat access.log | jello -SR '\
+cat access.log | jello -SR '
 for line in _:
     method, path, code = line.split()
     if int(code) >= 400:
@@ -224,11 +242,11 @@ for line in _:
 
 > Note: Queries written for a dict or list, like `_.name` or `_[0]`, do not work in streaming mode because `_` is an iterator. `jello` prints a hint when this happens.
 
-#### Using `yield` and `return` in Queries
+### Using `yield` and `return` in Queries
 
 Any query, with or without `-S`, can use `yield` to output values one at a time, or `return` to output a value early. Without `-S` or `-l`, the yielded values are printed as a JSON array:
 ```bash
-echo '{"foo":"bar","baz":[1,2,3]}' | jello -c '\
+echo '{"foo":"bar","baz":[1,2,3]}' | jello -c '
 for n in _.baz:
     yield n * 10'
 
@@ -237,7 +255,7 @@ for n in _.baz:
 
 With `-l` they are printed as lines as they are produced:
 ```bash
-echo '{"foo":"bar","baz":[1,2,3]}' | jello -l '\
+echo '{"foo":"bar","baz":[1,2,3]}' | jello -l '
 for n in _.baz:
     yield n * 10'
 
@@ -246,10 +264,110 @@ for n in _.baz:
 30
 ```
 
-### Non-JSON Data Input (YAML, CSV, etc.)
-You can work with other types of data with the `-R` (raw string input) option. For example,
-if you would like to read in YAML data you can load the data as a raw string, import
-the `yaml` library, and load the string data into `_` with the `yaml` library:
+## Helper Functions
+These functions can be used in any query, and in [`.jelloconf.py`](#advanced-usage):
+
+| Function | Description |
+|----------|-------------|
+| `dig(data, key, ...)` | [Get a nested value](#values-that-may-be-missing), or `None` if any part of the path is missing |
+| `dotdict(data)` | [Add dot notation](#dot-notation-for-your-own-data) to a dict or list created in the query |
+| `fromjson(string)` | [Parse a JSON string](#json-inside-strings) |
+| `group_by(items, key)` | [Group items](#grouping) into a dict of lists |
+
+The `collections`, `json`, `math`, `os`, and `re` modules can also be used without importing them:
+```bash
+cat hosts.jsonl | jello -c '[x.name for x in _ if re.search("^web", x.name)]'
+
+["web1","web2"]
+```
+
+If you use one of these names for something else in a query or in `.jelloconf.py`, yours is used instead.
+
+### Values That May Be Missing
+`_.address.city` is an error if there is no `address`. Use `dig()` to get `None` instead. Give it each step of the path: a name for a dict key, or a number for a list item:
+
+```bash
+cat people.json
+
+[
+  {"name": "joe", "address": {"city": "Reno"}},
+  {"name": "ann"}
+]
+```
+```bash
+cat people.json | jello -c '[dig(x, "address", "city") for x in _]'
+
+["Reno",null]
+```
+
+To get something other than `None`, add a default, e.g. `dig(x, "address", "city", default="unknown")`.
+
+### Grouping
+`group_by()` groups the items of a list or iterator by the value of a key. For example, with [hosts.jsonl](#streaming-json-lines):
+
+```bash
+cat hosts.jsonl | jello -c '
+{status: [x.name for x in hosts] for status, hosts in group_by(_, "status").items()}'
+
+{"up":["web1","web2"],"down":["db1"]}
+```
+
+The groups are in the order they first appear, and each one is a list of the original items. Items without the key are in the `None` group. To group by anything else, use a function, e.g. `group_by(_, lambda x: x.name[:3])`.
+
+> Note: `group_by()` keeps all of the items in memory and returns when the input ends, even with `-S`.
+
+To count items, use `Counter` instead. It only keeps the counts, so it works well with large files in [streaming mode](#streaming-json-lines):
+
+```bash
+cat hosts.jsonl | jello -S 'collections.Counter(x.status for x in _)'
+
+{"up":2,"down":1}
+```
+
+### Dot Notation for Your Own Data
+The data in `_` supports dot notation, but dicts created in the query do not. Use `dotdict()` to add it, e.g. `dotdict(yaml.safe_load(_))` in the [YAML example](#non-json-data-input-yaml-csv-etc) below.
+
+`dotdict()` returns a copy of a dict or list, with dot notation at every level. Convert other types to a list first, e.g. `dotdict(list(csv.DictReader(...)))`.
+
+### JSON Inside Strings
+Some JSON has values that are strings containing more JSON. For example, AWS Secrets Manager returns secrets this way:
+
+```bash
+cat secret.json
+
+{
+  "Name": "prod/db",
+  "SecretString": "{\"username\":\"app\",\"host\":\"db.example.com\",\"port\":5432}"
+}
+```
+
+Use `fromjson()` to parse the string. The result has dot notation, like `_`:
+
+```bash
+cat secret.json | jello -r '
+db = fromjson(_.SecretString)
+f"{db.username}@{db.host}:{db.port}"'
+
+app@db.example.com:5432
+```
+
+It also works with `-R`, for example when log lines have JSON after a prefix:
+
+```bash
+cat app.log
+
+INFO {"msg":"started","port":8080}
+WARN {"msg":"disk almost full","free":"5%"}
+```
+```bash
+cat app.log | jello -SRr '(fromjson(line.split(" ", 1)[1]).msg for line in _)'
+
+started
+disk almost full
+```
+
+## Non-JSON Data Input (YAML, CSV, etc.)
+Use the `-R` (raw string input) option to work with other types of data. For example, to read YAML, load the input string with the `yaml` library:
 
 ```bash
 $ cat values.yaml
@@ -260,76 +378,39 @@ var3: value3
 
 $ jello -Rr '
 import yaml
-_ = yaml.safe_load(_)
-_["var2"]
-' -f values.yaml
+_ = dotdict(yaml.safe_load(_))
+_.var2' -f values.yaml
 
 value2
 ```
 
-> Note: Dot notation is not supported with the `-R` option unless the library used to
-> convert the raw string supports this. (e.g. `python-benedict`)
+## Colors
+Set the [`NO_COLOR`](https://no-color.org/) environment variable to any non-empty value to disable color output. The `-C` option forces color output, and overrides both `NO_COLOR` and the `-m` option.
 
-### Setting Custom Colors via Environment Variable
-Custom colors can be set via the `JELLO_COLORS` environment variable. Any colors set in the environment variable will take precedence over any colors set in the initialization file. (see [Advanced Usage](https://github.com/kellyjonbrazil/jello/blob/master/ADVANCED_USAGE.md))
+To change the colors, set the `JELLO_COLORS` environment variable (see [Setting Custom Colors](https://github.com/kellyjonbrazil/jello/blob/master/ADVANCED_USAGE.md#setting-custom-colors-via-environment-variable)).
 
-The `JELLO_COLORS` environment variable takes four comma separated string values in the following format:
-```
-JELLO_COLORS=<keyname_color>,<keyword_color>,<number_color>,<string_color>
-```
-Where colors are: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `gray`, `brightblack`, `brightred`, `brightgreen`, `brightyellow`, `brightblue`, `brightmagenta`, `brightcyan`, `white`, or  `default`
+## Advanced Usage
+With a `.jelloconf.py` file you can set default options and colors, import modules, and define your own functions for use in queries. See [Advanced Usage](https://github.com/kellyjonbrazil/jello/blob/master/ADVANCED_USAGE.md).
 
-For example, to set to the default colors:
-```
-JELLO_COLORS=blue,brightblack,magenta,green
-```
-or
-```
-JELLO_COLORS=default,default,default,default
-```
-
-### Disable Colors via Environment Variable
-You can set the [`NO_COLOR`](http://no-color.org/) environment variable to any value to disable color output in `jello`. Note that using the `-C` option to force color output will override both the `NO_COLOR` environment variable and the `-m` option.
-
-### Advanced Usage
-Here is more [Advanced Usage](https://github.com/kellyjonbrazil/jello/blob/master/ADVANCED_USAGE.md) information.
-
-> To accelerate filter development and testing, try [`jellex`](https://github.com/kellyjonbrazil/jellex). `jellex` is an interactive front-end TUI built on `jello` that allows you to see your filter results in real-time along with any errors.
-
-## Examples:
+## Examples
 ### Printing the Grep-able Schema
 ```bash
-$ jc -a | jello -s
+jc -a | jello -s
 
 _ = {};
 _.name = "jc";
-_.version = "1.17.2";
-_.description = "JSON CLI output utility";
-_.author = "Kelly Brazil";
-_.author_email = "kellyjonbrazil@gmail.com";
-_.website = "https://github.com/kellyjonbrazil/jc";
-_.copyright = "© 2019-2021 Kelly Brazil";
-_.license = "MIT License";
-_.parser_count = 80;
+_.version = "1.27.1";
+_.description = "JSON Convert";
+...
 _.parsers = [];
 _.parsers[0] = {};
 _.parsers[0].name = "acpi";
 _.parsers[0].argument = "--acpi";
-_.parsers[0].version = "1.2";
-_.parsers[0].description = "`acpi` command parser";
-_.parsers[0].author = "Kelly Brazil";
-_.parsers[0].author_email = "kellyjonbrazil@gmail.com";
-_.parsers[0].compatible = [];
-_.parsers[0].compatible[0] = "linux";
-_.parsers[0].magic_commands = [];
-_.parsers[0].magic_commands[0] = "acpi";
-_.parsers[1] = {};
-_.parsers[1].name = "airport";
-_.parsers[1].argument = "--airport";
-_.parsers[1].version = "1.3";
 ...
 ```
-### Printing the Grep-able Schema with type annotations (useful for grepping types)
+
+### Printing the Grep-able Schema with Type Annotations
+This is useful for finding values by type:
 ```bash
 jc dig example.com | jello -st
 
@@ -340,35 +421,15 @@ _[0].opcode = "QUERY";                                              //  (string)
 _[0].status = "NOERROR";                                            //  (string)
 _[0].flags = [];                                                    //   (array)
 _[0].flags[0] = "qr";                                               //  (string)
-_[0].flags[1] = "rd";                                               //  (string)
-_[0].flags[2] = "ra";                                               //  (string)
-_[0].query_num = 1;                                                 //  (number)
-_[0].answer_num = 1;                                                //  (number)
-_[0].authority_num = 0;                                             //  (number)
-_[0].additional_num = 1;                                            //  (number)
-_[0].opt_pseudosection = {};                                        //  (object)
-_[0].opt_pseudosection.edns = {};                                   //  (object)
-_[0].opt_pseudosection.edns.version = 0;                            //  (number)
-_[0].opt_pseudosection.edns.flags = [];                             //   (array)
-_[0].opt_pseudosection.edns.udp = 4096;                             //  (number)
+...
 _[0].question = {};                                                 //  (object)
 _[0].question.name = "example.com.";                                //  (string)
-_[0].question.class = "IN";                                         //  (string)
-_[0].question.type = "A";                                           //  (string)
-_[0].answer = [];                                                   //   (array)
-_[0].answer[0] = {};                                                //  (object)
-_[0].answer[0].name = "example.com.";                               //  (string)
-_[0].answer[0].class = "IN";                                        //  (string)
-_[0].answer[0].type = "A";                                          //  (string)
-_[0].answer[0].ttl = 48358;                                         //  (number)
-_[0].answer[0].data = "93.184.216.34";                              //  (string)
-_[0].query_time = 46;                                               //  (number)
-_[0].server = "2600:1700:bab0:d40::1#53(2600:1700:bab0:d40::1)";    //  (string)
-_[0].when = "Mon Nov 29 09:41:11 PST 2021";                         //  (string)
-_[0].rcvd = 56;                                                     //  (number)
+_[0].question["class"] = "IN";                                      //  (string)
+...
 _[0].when_epoch = 1638207671;                                       //  (number)
 _[0].when_epoch_utc = null;                                         //    (null)
 ```
+
 ### Printing the Structure of the JSON
 ```bash
 jc dig example.com | jello -st | grep '(object)\|(array)'
@@ -383,9 +444,10 @@ _[0].question = {};                                                 //  (object)
 _[0].answer = [];                                                   //   (array)
 _[0].answer[0] = {};                                                //  (object)
 ```
+
 ### Lambda Functions and Math
 ```bash
-echo '{"t1":-30, "t2":-20, "t3":-10, "t4":0}' | jello '\
+echo '{"t1":-30, "t2":-20, "t3":-10, "t4":0}' | jello '
 keys = _.keys()
 vals = _.values()
 cel = list(map(lambda x: (float(5)/9)*(x-32), vals))
@@ -397,19 +459,18 @@ dict(zip(keys, cel))'
   "t3": -23.333333333333336,
   "t4": -17.77777777777778
 }
-
 ```
 
 ```bash
 jc -a | jello 'len([entry for entry in _.parsers if "darwin" in entry.compatible])'
 
-45
+133
 ```
 
 ### For Loops
-Output as JSON array
+Output as a JSON array:
 ```bash
-jc -a | jello '\
+jc -a | jello '
 result = []
 for entry in _.parsers:
   if "darwin" in entry.compatible:
@@ -419,15 +480,16 @@ result'
 [
   "airport",
   "airport_s",
+  "ansible_list_tags",
+  "apachectl",
   "arp",
-  "crontab",
-  "crontab_u",
   ...
 ]
 ```
-Output as bash array
+
+Output as a bash array:
 ```bash
-jc -a | jello -rl '\
+jc -a | jello -rl '
 result = []
 for entry in _.parsers:
   if "darwin" in entry.compatible:
@@ -436,35 +498,36 @@ result'
 
 airport
 airport_s
+ansible_list_tags
+apachectl
 arp
-crontab
-crontab_u
 ...
 ```
+
 ### List and Dictionary Comprehension
-Output as JSON array
+Output as a JSON array:
 ```bash
 jc -a | jello '[entry.name for entry in _.parsers if "darwin" in entry.compatible]'
 
 [
   "airport",
   "airport_s",
+  "ansible_list_tags",
+  "apachectl",
   "arp",
-  "crontab",
-  "crontab_u",
   ...
 ]
 ```
 
-Output as bash array
+Output as a bash array:
 ```bash
 jc -a | jello -rl '[entry.name for entry in _.parsers if "darwin" in entry.compatible]'
 
 airport
 airport_s
+ansible_list_tags
+apachectl
 arp
-crontab
-crontab_u
 ...
 ```
 
@@ -476,61 +539,64 @@ true
 ```
 
 ### Using 3rd Party Modules
-You can import and use your favorite modules to manipulate the data.  For example, using `glom`:
+You can import and use your favorite modules to manipulate the data. For example, using `glom`:
 ```bash
-jc -a | jello '\
+jc -a | jello '
 from glom import *
 glom(_, ("parsers", ["name"]))'
 
 [
+  "acpi",
   "airport",
   "airport_s",
-  "arp",
-  "blkid",
-  "crontab",
-  "crontab_u",
-  "csv",
+  "amixer",
   ...
 ]
 ```
 
 ### Advanced JSON Manipulation
-The data from this example comes from https://programminghistorian.org/assets/jq_twitter.json
-
-Under **Grouping and Counting**, Matthew describes an advanced `jq` filter against a sample Twitter dataset that includes JSON Lines data. There he describes the following query:
+This example uses the Twitter dataset from the Programming Historian lesson [Reshaping JSON with jq](https://programminghistorian.org/en/lessons/json-and-jq) ([download](https://programminghistorian.org/assets/json-and-jq/jq_twitter.json)). Under **Grouping and Counting**, the lesson builds this table with an advanced `jq` filter:
 
 > "We can now create a table of users. Let’s create a table with columns for the user id, user name, followers count, and a column of their tweet ids separated by a semicolon."
 
-https://programminghistorian.org/en/lessons/json-and-jq
-
 Here is a simple solution using `jello`:
 ```bash
-cat jq_twitter.json | jello -l '\
+cat jq_twitter.json | jello -l '
 user_ids = set()
 for tweet in _:
     user_ids.add(tweet.user.id)
 result = []
 for user in user_ids:
-    user_profile = {}
+    user_profile = dotdict({})
     tweet_ids = []
     for tweet in _:
         if tweet.user.id == user:
-            user_profile.update({
-                "user_id": user,
-                "user_name": tweet.user.screen_name,
-                "user_followers": tweet.user.followers_count})
+            user_profile.user_id = user
+            user_profile.user_name = tweet.user.screen_name
+            user_profile.user_followers = tweet.user.followers_count
             tweet_ids.append(str(tweet.id))
-    user_profile["tweet_ids"] = ";".join(tweet_ids)
+    user_profile.tweet_ids = ";".join(tweet_ids)
     result.append(user_profile)
 result'
 
 ...
-{"user_id": 2696111005, "user_name": "EGEVER142", "user_followers": 1433, "tweet_ids": "619172303654518784"}
-{"user_id": 42226593, "user_name": "shirleycolleen", "user_followers": 2114, "tweet_ids": "619172281294655488;619172179960328192"}
-{"user_id": 106948003, "user_name": "MrKneeGrow", "user_followers": 172, "tweet_ids": "501064228627705857"}
-{"user_id": 18270633, "user_name": "ahhthatswhy", "user_followers": 559, "tweet_ids": "501064204661850113"}
-{"user_id": 14331818, "user_name": "edsu", "user_followers": 4220, "tweet_ids": "615973042443956225;618602288781860864"}
-{"user_id": 2569107372, "user_name": "SlavinOleg", "user_followers": 35, "tweet_ids": "501064198973960192;501064202794971136;501064214467731457;501064215759568897;501064220121632768"}
-{"user_id": 22668719, "user_name": "nodehyena", "user_followers": 294, "tweet_ids": "501064222772445187"}
+{"user_id":2696111005,"user_name":"EGEVER142","user_followers":1433,"tweet_ids":"619172303654518784"}
+{"user_id":42226593,"user_name":"shirleycolleen","user_followers":2114,"tweet_ids":"619172281294655488;619172179960328192"}
+{"user_id":106948003,"user_name":"MrKneeGrow","user_followers":172,"tweet_ids":"501064228627705857"}
+{"user_id":18270633,"user_name":"ahhthatswhy","user_followers":559,"tweet_ids":"501064204661850113"}
+{"user_id":14331818,"user_name":"edsu","user_followers":4220,"tweet_ids":"615973042443956225;618602288781860864"}
+{"user_id":2569107372,"user_name":"SlavinOleg","user_followers":35,"tweet_ids":"501064198973960192;501064202794971136;501064214467731457;501064215759568897;501064220121632768"}
+{"user_id":22668719,"user_name":"nodehyena","user_followers":294,"tweet_ids":"501064222772445187"}
 ...
+```
+
+Here is a more compact version that uses `group_by()`, so it only loops over the tweets once. It prints the same users, in the order they first appear:
+```bash
+cat jq_twitter.json | jello -l '
+[{
+    "user_id": user,
+    "user_name": tweets[-1].user.screen_name,
+    "user_followers": tweets[-1].user.followers_count,
+    "tweet_ids": ";".join(str(t.id) for t in tweets)
+} for user, tweets in group_by(_, lambda t: t.user.id).items()]'
 ```

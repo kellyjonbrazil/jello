@@ -37,6 +37,8 @@ class DotDict(dict):
         self[key] = value
 
     def __delattr__(self, key):
+        if hasattr(DotDict, key):
+            raise AttributeError(f'"{key}" is a dict method name. Use bracket notation: del _["{key}"]')
         try:
             del self[key]
         except KeyError:

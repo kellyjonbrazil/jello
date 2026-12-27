@@ -1,8 +1,19 @@
 jello changelog
 
+20261224 v2.2.0
+- Add a long name for every option, e.g. `--compact` for `-c`. `--query-file=<file>` and `--file=<file>` also work, and `--file=` can be repeated and followed by other options. An unknown long option is now an error instead of printing the help text
+- Add `group_by()` to queries and `.jelloconf.py`, which groups items into a dict of lists by a key name or function, e.g. `group_by(_, "status")`
+- Add `dig()` to queries and `.jelloconf.py`, which gets a nested value, or `None` if any part of the path is missing, e.g. `dig(_, "users", 0, "name")`
+- The `collections`, `json`, `math`, and `re` modules can now be used in queries and `.jelloconf.py` without importing them, like `os` in queries
+- Add `fromjson()` to queries and `.jelloconf.py`, which parses a JSON string and gives the result dot notation, e.g. `fromjson(_.SecretString).username`
+- Add `dotdict()` to queries and `.jelloconf.py`, which gives dicts created there dot notation, e.g. `dotdict(yaml.safe_load(_)).var2`
+- Allow a whole query to be indented, e.g. to line up with the shell script it is in. It failed with "IndentationError: unexpected indent"
+- Fix JSON Lines input failing to load when a string contains a Unicode line separator (U+2028, U+2029, or U+0085). Streaming mode (`-S`) was not affected (by anticipate218, #94)
+- Fix `del _.items` silently deleting the key when its name is also a dict method. It is now an error that suggests `del _["items"]`, as assignment already does (by guobingke, #100)
+
 20261203 v2.1.0
 - Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory
-- Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works
+- Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works. `jello.dotmap.DotMap` is kept as a name for the new class, so jellex 0.5.7 and earlier still run
 - Print more Python types as JSON instead of failing with "not JSON serializable": dict views (`_.keys()`, `_.items()`), `range`, `deque`, and iterators nested in the result become arrays; `ChainMap` and other mappings become objects; `datetime`, `date`, and `time` become ISO 8601 strings and `timedelta` its total seconds; `Decimal` and `Fraction` become numbers; `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, and IP addresses become strings; `Enum` becomes its value and a dataclass an object. Any other object is printed as its `repr()` string, e.g. `"<re.Match object; span=(0, 1), match='a'>"`. With `-r`, converted strings print without quotes
 - Print sets as JSON arrays instead of failing with "Object of type set is not JSON serializable", e.g. `[set(...)]` or `{x.name for x in _}`. The items are in the set's own order, so use `sorted()` for a stable order
 - Fix queries that end with a statement instead of an expression: the last statement now runs. A final assignment outputs the assigned variable, so `x = 1` then `x += 5` outputs 6 (it printed 5 without running the assignment), and a final `raise` raises the query's own exception. Any other final statement (`for`, `import`, `del`, ...) outputs null instead of failing with an AttributeError
@@ -14,8 +25,6 @@ jello changelog
 - Fix tracebacks for integers over 4300 digits and for input nested too deeply: they now print an error message. Circular references in the output are reported as such
 - Fix schema (`-s`) output for dict keys that are not strings (e.g. `{1: "a"}` crashed) or contain quotes, and label negative numbers and exponents as numbers with `-t`
 - Fix `-e` (empty data): `_` is an empty dict again, as in 1.6.x (2.0.0 made it the string `"{}"`). With `-S` it is an empty iterator, and with `-R` an empty string
-- Replace the DotMap library with a small dict subclass for dot notation. Input objects are now regular dicts, so `json.dumps(_)` in a query works (it printed `{}`), `str(_)` looks like a dict, and dot notation works in nested lists (`_.a[0][0].b`). Large inputs load about 3x faster with half the memory
-- Keys named like DotMap's own methods (e.g. `empty`, `next`) now work with dot notation, and a missing key gives a clearer error. `_.toDict()` still works. `jello.dotmap.DotMap` is kept as a name for the new class, so jellex 0.5.7 and earlier still run
 - Show the reserved key name hint (`_["items"]` instead of `_.items`) for nested results too, and not for functions such as `len`
 
 20261201 v2.0.0
