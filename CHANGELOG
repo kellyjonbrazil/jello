@@ -10,6 +10,7 @@ jello changelog
 - Allow a whole query to be indented, e.g. to line up with the shell script it is in. It failed with "IndentationError: unexpected indent"
 - Fix JSON Lines input failing to load when a string contains a Unicode line separator (U+2028, U+2029, or U+0085). Streaming mode (`-S`) was not affected (by anticipate218, #94)
 - Fix `del _.items` silently deleting the key when its name is also a dict method. It is now an error that suggests `del _["items"]`, as assignment already does (by guobingke, #100)
+- Fix schema (`-s`) paths that returned the wrong value, or an error, for keys with characters that Python changes in names, e.g. an accented letter stored as two characters. These keys now use bracket notation (by guobingke, #103)
 - Fix unknown short options (e.g. `-z`) being silently ignored. They are now an error, and so are `-f` and `-q` in a group of options (e.g. `-cf`), which were also ignored (by pawanriko, #98)
 - Fix errors in `.jelloconf.py`: they now show the line in that file. jello could crash with a traceback, or show a line of the query instead
 
