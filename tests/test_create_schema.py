@@ -557,5 +557,11 @@ class MyTests(unittest.TestCase):
         output = self.schema.create_schema(data_in)
         self.assertEqual(output, expected)
 
+    def test_schema_preserves_keys_normalized_by_python(self):
+        # Python reads the Kelvin sign as K in an identifier, but JSON keys are distinct.
+        data = {'\u212a': 1, 'K': 2, 'café': 3}
+        expected = '_ = {};\n_["\u212a"] = 1;\n_.K = 2;\n_.café = 3;'
+        self.assertEqual(self.schema.create_schema(data), expected)
+
 if __name__ == '__main__':
     unittest.main()

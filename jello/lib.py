@@ -10,6 +10,7 @@ import json
 import math
 import re
 import shutil
+import unicodedata
 from keyword import iskeyword
 from textwrap import TextWrapper
 from jello.dotdict import DotDict, to_dotdict
@@ -30,7 +31,9 @@ except Exception:
 
 def is_valid_variable_name(name: str) -> bool:
     """True if a key can be used with dot notation (_.name)."""
-    return (name.isidentifier() and not iskeyword(name) and not hasattr(DotDict, name)
+    # Python normalizes identifiers while parsing a query, but not string keys.
+    return (name.isidentifier() and unicodedata.is_normalized('NFKC', name)
+            and not iskeyword(name) and not hasattr(DotDict, name)
             and not (name.startswith('__') and name.endswith('__')))
 
 
@@ -995,8 +998,6 @@ def _initialize_config_and_options(_, add_to_scope):
     jcnf_dict = {}
 
     if opts.initialize:
-        pyquery._ = _  # allows the data to be available to the initialization file
-
         if sys.platform.startswith('win32'):
             conf_file_dir = os.environ['APPDATA']
         else:
@@ -1005,20 +1006,15 @@ def _initialize_config_and_options(_, add_to_scope):
         try:
             conf_file = os.path.join(conf_file_dir, '.jelloconf.py')
             jelloconf = read_file(conf_file)
-
-            # inject the data into the initialization module
-            conf_prepend = 'from jello.lib import pyquery as __q__\n'
-            conf_prepend += '_ = __q__._\n'
-            jelloconf = conf_prepend + jelloconf
-
-            # create and import the modified .jelloconf file as a normal module
-            jcnf = types.ModuleType('jcnf')
-            jcnf.__dict__.update(QUERY_HELPERS)
-            exec(jelloconf, jcnf.__dict__)
-            jcnf_dict = {f: getattr(jcnf, f) for f in dir(jcnf) if not f.startswith('__')}
-
         except FileNotFoundError:
             raise FileNotFoundError(f'-i used and initialization file not found: {conf_file}')
+
+        # run the .jelloconf file as a normal module that can also use the data.
+        # The file name is used to tell its errors from errors in the query
+        jcnf = types.ModuleType('jcnf')
+        jcnf.__dict__.update(QUERY_HELPERS, _=_)
+        exec(compile(jelloconf, conf_file, mode='exec'), jcnf.__dict__)
+        jcnf_dict = {f: getattr(jcnf, f) for f in dir(jcnf) if not f.startswith('__')}
 
     warn_options = False
     warn_colors = False

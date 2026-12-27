@@ -138,11 +138,17 @@ def print_exception(e=None, data='', query='', response='', ex_type='Runtime', h
     stacktrace = traceback.extract_tb(e.__traceback__)
     stacklines = []
     if len(stacktrace):
-        if stacktrace[-1].filename == "<string>":
-            # we get <string> as filename when exception occurs in a exec() call
+        # the last line that ran in the query ("<string>") or .jelloconf.py
+        user_frames = [frame for frame in stacktrace
+                       if frame.filename == '<string>' or os.path.basename(frame.filename) == '.jelloconf.py']
+        query_lines = query.split('\n')
+        if user_frames and user_frames[-1].filename != '<string>':
+            stacklines.append(f'.jelloconf.py, line {user_frames[-1].lineno}')
+            stacklines.append(f'  {user_frames[-1].line}')
+        elif stacktrace[-1].filename == '<string>' and stacktrace[-1].lineno <= len(query_lines):
             stacklines.append(f"Jello query, line {stacktrace[-1].lineno}")
             # lineno begins with 1, lists with 0 -> subtract 1
-            stacklines.append("  " + query.split('\n')[stacktrace[-1].lineno-1])
+            stacklines.append("  " + query_lines[stacktrace[-1].lineno-1])
 
     wrapper = TextWrapper(width=term_width,
                                 initial_indent='',
