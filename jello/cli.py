@@ -310,6 +310,7 @@ def main(data=None, query='_'):
     unknown_options = [o for o in options if o not in 'cCeilmnRrSsthv']
     if unknown_options:
         print_error(f'jello:  Unknown or misplaced option: -{unknown_options[0]}  (use -h for help)')
+
     opts.compact = opts.compact or 'c' in options
     opts.initialize = opts.initialize or 'i' in options
     opts.lines = opts.lines or 'l' in options
