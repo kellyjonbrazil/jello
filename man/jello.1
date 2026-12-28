@@ -509,19 +509,26 @@ true
 
 .fi
 .PP
-Environment variables are also a safe way to use shell variables in a query,
-since there is no quoting to get right. Set them in front of jello. Their
-values are always strings:
+Environment variables are also a safe way to use shell variables in a query.
+The value can contain quotes or any other characters, because it never becomes
+part of the query's code. Set the variable in front of jello:
 .IP
 .nf
 
-$ max=80
-$ echo \[aq][{\[dq]disk\[dq]:\[dq]sda\[dq],\[dq]used\[dq]:91},{\[dq]disk\[dq]:\[dq]sdb\[dq],\[dq]used\[dq]:40}]\[aq] | \e
-    MAX=\[dq]$max\[dq] jello -c \[aq]
-    [x.disk for x in _ if x.used > int(os.environ[\[dq]MAX\[dq]])]\[aq]
-[\[dq]sda\[dq]]
+$ note=\[aq]Replace the 15\[dq] monitor\[aq]
+$ echo \[aq]{\[dq]host\[dq]:\[dq]web1\[dq]}\[aq] | NOTE=\[dq]$note\[dq] jello \[aq]
+    {\[dq]host\[dq]: _.host, \[dq]note\[dq]: os.environ[\[dq]NOTE\[dq]]}\[aq]
+{
+  \[dq]host\[dq]: \[dq]web1\[dq],
+  \[dq]note\[dq]: \[dq]Replace the 15\e\[dq] monitor\[dq]
+}
 
 .fi
+.RS
+.PP
+Note: Environment variables are always strings. Convert them to compare
+numbers, e.g. \fB_.used > int(os.environ[\[dq]MAX\[dq]])\fP.
+.RE
 .SS Setting the Exit Code
 .PP
 Use \fBexit()\fP to set the exit code of jello, for example to test a value in

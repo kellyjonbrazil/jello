@@ -538,14 +538,18 @@ echo '{"login_name": "joeuser"}' | jello 'os.getenv("LOGNAME") == _.login_name'
 true
 ```
 
-Environment variables are also a safe way to use shell variables in a query, since there is no quoting to get right. Set them in front of `jello`. Their values are always strings:
+Environment variables are also a safe way to use shell variables in a query. The value can contain quotes or any other characters, because it never becomes part of the query's code. Set the variable in front of `jello`:
 ```bash
-max=80
-echo '[{"disk":"sda","used":91},{"disk":"sdb","used":40}]' | \
-    MAX="$max" jello -c '[x.disk for x in _ if x.used > int(os.environ["MAX"])]'
+note='Replace the 15" monitor'
+echo '{"host":"web1"}' | NOTE="$note" jello '{"host": _.host, "note": os.environ["NOTE"]}'
 
-["sda"]
+{
+  "host": "web1",
+  "note": "Replace the 15\" monitor"
+}
 ```
+
+> Note: Environment variables are always strings. Convert them to compare numbers, e.g. `_.used > int(os.environ["MAX"])`.
 
 ### Setting the Exit Code
 Use `exit()` to set the exit code of `jello`, for example to test a value in a shell script. Nothing is printed:
