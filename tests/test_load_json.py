@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import json
 import unittest
 from jello.lib import load_json
 
@@ -67,6 +68,35 @@ class MyTests(unittest.TestCase):
         """
         expected = [{'foo': 1, 'bar': 2, 'baz': 3}, {'foo': 4, 'bar': 5, 'baz': 6}, {'foo': 7, 'bar': 8, 'baz': 9}]
         self.assertEqual(load_json(self.json_lines_extra_spaces), expected)
+
+    def test_load_consecutive_json(self):
+        expected = [{'a': 1}, {'a': [2, 3]}]
+        for data in (
+            '{"a":1}{"a":[2,3]}',
+            '{"a":1} {"a":[2,3]}\n',
+            '{\n  "a": 1\n}\n{\n  "a": [\n    2,\n    3\n  ]\n}\n',
+            '{\r\n  "a": 1\r\n}\r\n\r\n{\r\n  "a": [2, 3]\r\n}\r\n',
+            '\x1e{\n  "a": 1\n}\n\x1e{\n  "a": [2, 3]\n}\n',
+            b'{\n  "a": 1\n}\n{\n  "a": [2, 3]\n}\n',
+        ):
+            with self.subTest(data=data):
+                self.assertEqual(load_json(data), expected)
+
+    def test_load_consecutive_json_other_types(self):
+        self.assertEqual(load_json('[1][2]\n"a b" 3 null'), [[1], [2], 'a b', 3, None])
+
+    def test_load_consecutive_json_unicode_separators_in_strings(self):
+        data = '{\n"a":"x\u2028y"}\n{\n"a":"\u0085"}'
+        self.assertEqual(load_json(data), [{'a': 'x\u2028y'}, {'a': '\u0085'}])
+
+    def test_load_invalid_json_raises_original_exception(self):
+        for data in ('{"a":1},{"a":2}', '{"a":1}{"a":', '{"a":1} x', '2024-01-02', '01', '"a""b"', '1true'):
+            with self.subTest(data=data):
+                with self.assertRaises(json.JSONDecodeError) as original:
+                    json.loads(data)
+                with self.assertRaises(json.JSONDecodeError) as raised:
+                    load_json(data)
+                self.assertEqual(str(raised.exception), str(original.exception))
 
 
 if __name__ == '__main__':

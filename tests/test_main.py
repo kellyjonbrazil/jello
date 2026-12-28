@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import builtins
 import os
 import subprocess
 import sys
@@ -4084,6 +4085,22 @@ MyIterator()
              patch.object(sys, 'argv', ['jello'] + args), self.assertRaises(SystemExit):
             jello.cli.main(data=data)
         return err.getvalue()
+
+    def test_exit_code(self):
+        """
+        Test that exit() sets the exit code and prints nothing, also when
+        Python does not provide it as a builtin (python -S)
+        """
+        for query, code in (('exit(3)', 3), ('exit(0 if _.ok else 1)', 0), ('if _.ok:\n    exit(4)\n_', 4)):
+            with self.subTest(query=query):
+                out = io.StringIO()
+                with patch.dict('builtins.__dict__'):
+                    vars(builtins).pop('exit', None)
+                    with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['jello', query]), \
+                         self.assertRaises(SystemExit) as cm:
+                        jello.cli.main(data='{"ok": true}')
+                self.assertEqual(cm.exception.code, code)
+                self.assertEqual(out.getvalue(), '')
 
     def test_string_output_escaped(self):
         """

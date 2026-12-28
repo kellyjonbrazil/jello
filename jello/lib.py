@@ -535,10 +535,36 @@ def load_json(data):
             lines = data.replace('\r', '\n').split('\n') if isinstance(data, str) else data.splitlines()
             json_dict = [json.loads(i.strip()) for i in lines if i.strip()]
         except Exception:
-            # raise original JSON exception instead of JSON Lines exception
-            raise e
+            try:
+                json_dict = _load_consecutive_json(data)
+            except Exception:
+                # raise original JSON exception instead of the later exceptions
+                raise e
 
     return json_dict
+
+
+def _load_consecutive_json(data):
+    """
+    A list of the JSON values in data, which can span lines or share one (e.g.
+    pretty-printed output from jq). Whitespace is only optional after an object
+    or array: otherwise text like 2024-01-02 would load as several numbers.
+    """
+    if not isinstance(data, str):
+        data = data.decode(json.detect_encoding(data))
+
+    decoder = json.JSONDecoder()
+    whitespace = re.compile(r'\s*')
+    values = []
+    position = whitespace.match(data).end()
+    while position < len(data):
+        value, end = decoder.raw_decode(data, position)
+        values.append(value)
+        position = whitespace.match(data, end).end()
+        if position == end and end < len(data) and not isinstance(value, (dict, list)):
+            raise ValueError('JSON values must be separated by whitespace')
+
+    return values
 
 
 def warning_message(message_lines):
@@ -990,7 +1016,9 @@ def group_by(items, key):
 
 
 # names that queries and the initialization file can use without an import. The
-# modules are all used by jello itself, so they don't add to the startup time
+# modules are all used by jello itself, so they don't add to the startup time.
+# exit() is a builtin only if Python loads the site module, which standalone
+# binaries may not do
 QUERY_HELPERS = {
     'collections': collections,
     'json': json,
@@ -999,6 +1027,7 @@ QUERY_HELPERS = {
     're': re,
     'dig': dig,
     'dotdict': to_dotdict,
+    'exit': sys.exit,
     'fromjson': fromjson,
     'group_by': group_by
 }
