@@ -8,7 +8,7 @@ jello changelog
 - Add `fromjson()` to queries and `.jelloconf.py`, which parses a JSON string and gives the result dot notation, e.g. `fromjson(_.SecretString).username`
 - Add `dotdict()` to queries and `.jelloconf.py`, which gives dicts created there dot notation, e.g. `dotdict(yaml.safe_load(_)).var2`
 - Load several JSON values in a row into a list, e.g. pretty-printed output from `jq` or more than one pretty-printed `-f` file. Only JSON Lines, with each value on its own line, worked before. Streaming mode (`-S`) still needs JSON Lines
-- `exit()` can now always be used in a query, e.g. `exit(1)` to set the exit code for a shell script. It was missing if Python runs without its `site` module, as standalone binaries may do
+- `exit()` can now always be used in a query, e.g. `exit(1)` to set the exit code for a shell script. It was missing in the standalone binaries
 - Allow a whole query to be indented, e.g. to line up with the shell script it is in. It failed with "IndentationError: unexpected indent"
 - Fix JSON Lines input failing to load when a string contains a Unicode line separator (U+2028, U+2029, or U+0085). Streaming mode (`-S`) was not affected (by anticipate218, #94)
 - Fix `del _.items` silently deleting the key when its name is also a dict method. It is now an error that suggests `del _["items"]`, as assignment already does (by guobingke, #100)
