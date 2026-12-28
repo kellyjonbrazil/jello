@@ -226,9 +226,10 @@ class Json(JelloTheme):
             class JelloStyle(Style):
                 styles = self.theme
 
-            lexer = JsonLexer()
+            # keep blank lines at the start and end: they are null values with -l
+            lexer = JsonLexer(stripnl=False, ensurenl=False)
             formatter = Terminal256Formatter(style=JelloStyle)
-            return highlight(data, lexer, formatter)[0:-1]
+            return highlight(data, lexer, formatter)
 
         else:
             return data
@@ -295,7 +296,8 @@ class Json(JelloTheme):
                         # raises TypeError for types JSON can't represent, instead of skipping them
                         flat_list += _dumps(entry, separators=separators) + '\n'
 
-                return flat_list.rstrip()
+                # only the last newline: _print() adds it again
+                return flat_list.removesuffix('\n')
 
         # naked single item return case
         elif data is None:
@@ -408,13 +410,26 @@ def _native(value):
     return value
 
 
+class _NeedsPlainOutput(Exception):
+    """The first encoding pass cannot safely consume a one-shot iterator."""
+
+
+def _try_json_default(obj):
+    # A later NaN or Infinity can force a retry, even in a sibling value.
+    if isinstance(obj, collections.abc.Iterator):
+        raise _NeedsPlainOutput
+    return _json_default(obj)
+
+
 def _dumps(obj, **kwargs):
     """
     json.dumps() for all output. NaN and Infinity are not valid JSON: they
-    are printed as null. Only output that contains them is converted again.
+    are printed as null. Use _plain for these values and for nested iterators.
     """
     try:
-        return json.dumps(obj, ensure_ascii=False, allow_nan=False, default=_json_default, **kwargs)
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False, default=_try_json_default, **kwargs)
+    except _NeedsPlainOutput:
+        pass
     except ValueError as e:
         if not str(e).startswith('Out of range float values'):
             raise
@@ -518,12 +533,40 @@ def load_json(data):
     except Exception as e:
         try:
             # if json.loads fails, try loading as json lines
-            json_dict = [json.loads(i) for i in data.splitlines() if i.strip()]
+            # str.splitlines() also splits on valid JSON string content such as U+2028.
+            lines = data.replace('\r', '\n').split('\n') if isinstance(data, str) else data.splitlines()
+            json_dict = [json.loads(i.strip()) for i in lines if i.strip()]
         except Exception:
-            # raise original JSON exception instead of JSON Lines exception
-            raise e
+            try:
+                json_dict = _load_consecutive_json(data)
+            except Exception:
+                # raise original JSON exception instead of the later exceptions
+                raise e
 
     return json_dict
+
+
+def _load_consecutive_json(data):
+    """
+    A list of the JSON values in data, which can span lines or share one (e.g.
+    pretty-printed output from jq). Whitespace is only optional after an object
+    or array: otherwise text like 2024-01-02 would load as several numbers.
+    """
+    if not isinstance(data, str):
+        data = data.decode(json.detect_encoding(data))
+
+    decoder = json.JSONDecoder()
+    whitespace = re.compile(r'\s*')
+    values = []
+    position = whitespace.match(data).end()
+    while position < len(data):
+        value, end = decoder.raw_decode(data, position)
+        values.append(value)
+        position = whitespace.match(data, end).end()
+        if position == end and end < len(data) and not isinstance(value, (dict, list)):
+            raise ValueError('JSON values must be separated by whitespace')
+
+    return values
 
 
 def warning_message(message_lines):
@@ -820,6 +863,43 @@ def _tail_value(statement):
     return target
 
 
+def _parse_query(query):
+    """
+    Parse the user's query. The whole query may be indented, e.g. to line up
+    with the shell script it is in.
+
+    An indented query is parsed as the body of an `if` block, instead of
+    removing the indentation from the text, so multi-line strings in the query
+    are not changed. This is only tried if the query doesn't parse as it is.
+    Line numbers always match the query as the user typed it.
+    """
+    try:
+        return ast.parse(query, mode='exec')
+    except SyntaxError:
+        # find the first line with code: a line may also have only a backslash
+        first = next((line for line in query.split('\n')
+                      if line.strip() not in ('', '\\') and not line.strip().startswith('#')), '')
+        if not first.startswith((' ', '\t')):
+            raise
+
+        try:
+            block = ast.parse('if True:\n' + query, mode='exec')
+        except SyntaxError as e:
+            # don't count the added line, also in messages like "'(' on line 2"
+            e.msg = re.sub(r'\bon line (\d+)', lambda m: f'on line {int(m[1]) - 1}', e.msg)
+            if e.lineno:
+                e.lineno -= 1
+            if e.end_lineno:
+                e.end_lineno -= 1
+            raise e from None
+
+        if len(block.body) > 1 or block.body[0].orelse:
+            raise    # a later line is indented less than the first one
+
+    return ast.Module(body=[ast.increment_lineno(node, -1) for node in block.body[0].body],
+                      type_ignores=[])
+
+
 def _compile_query(query):
     """
     Compile the user's query.
@@ -842,7 +922,7 @@ def _compile_query(query):
     the query assigns as global, so the query sees the scope the same way an
     unwrapped query does (e.g. `_ = _.foo` still works).
     """
-    obj = ast.parse(query, mode='exec')
+    obj = _parse_query(query)
     body = obj.body
     if len(body) < 1:
         raise ValueError('No query found.')
@@ -891,6 +971,70 @@ def _compile_query(query):
     return compile(module, '<string>', mode='exec'), None
 
 
+def fromjson(text):
+    """Parse a JSON string. Dicts in the result, at any depth, have dot notation, like _ has"""
+    return to_dotdict(json.loads(text))
+
+
+def dig(data, *keys, default=None):
+    """
+    Get a nested value, e.g. dig(_, "a", 0, "b") for _.a[0].b. The result is
+    default if a key or list item in the path is missing, or if a value in
+    the path is not a dict or list.
+    """
+    for key in keys:
+        if data is None or isinstance(data, (str, bytes, int, float)):
+            return default
+        try:
+            data = data[key]
+        except (KeyError, IndexError):
+            return default
+        except TypeError:
+            # a name used on a list. Other errors are mistakes in the query,
+            # e.g. using dig() on the iterator in streaming mode
+            if isinstance(data, (list, tuple)):
+                return default
+            raise
+    return data
+
+
+def group_by(items, key):
+    """
+    Group items into a dict of lists, in the order the groups first appear. key
+    is a key name, or a function that gets an item and returns its group. Items
+    without the key are in the None group.
+    """
+    if isinstance(items, (dict, str, bytes)):
+        kind = 'dict' if isinstance(items, dict) else 'string'
+        raise TypeError(f'group_by() needs a list or iterator of items, not a {kind}')
+    groups = DotDict()
+    for item in items:
+        group = key(item) if callable(key) else dig(item, key)
+        if isinstance(group, (dict, list)):
+            kind = 'dict' if isinstance(group, dict) else 'list'
+            raise TypeError(f'group_by() can only group by single values, e.g. a string or number, not a {kind}')
+        groups.setdefault(group, []).append(item)
+    return groups
+
+
+# names that queries and the initialization file can use without an import. The
+# modules are all used by jello itself, so they don't add to the startup time.
+# exit() is a builtin only if Python loads the site module, which standalone
+# binaries may not do
+QUERY_HELPERS = {
+    'collections': collections,
+    'json': json,
+    'math': math,
+    'os': os,
+    're': re,
+    'dig': dig,
+    'dotdict': to_dotdict,
+    'exit': sys.exit,
+    'fromjson': fromjson,
+    'group_by': group_by
+}
+
+
 def _initialize_config_and_options(_, add_to_scope):
     # read initialization file to set colors, options, and user-defined functions
     jelloconf = ''
@@ -898,8 +1042,6 @@ def _initialize_config_and_options(_, add_to_scope):
     jcnf_dict = {}
 
     if opts.initialize:
-        pyquery._ = _  # allows the data to be available to the initialization file
-
         if sys.platform.startswith('win32'):
             conf_file_dir = os.environ['APPDATA']
         else:
@@ -908,19 +1050,15 @@ def _initialize_config_and_options(_, add_to_scope):
         try:
             conf_file = os.path.join(conf_file_dir, '.jelloconf.py')
             jelloconf = read_file(conf_file)
-
-            # inject the data into the initialization module
-            conf_prepend = 'from jello.lib import pyquery as __q__\n'
-            conf_prepend += '_ = __q__._\n'
-            jelloconf = conf_prepend + jelloconf
-
-            # create and import the modified .jelloconf file as a normal module
-            jcnf = types.ModuleType('jcnf')
-            exec(jelloconf, jcnf.__dict__)
-            jcnf_dict = {f: getattr(jcnf, f) for f in dir(jcnf) if not f.startswith('__')}
-
         except FileNotFoundError:
             raise FileNotFoundError(f'-i used and initialization file not found: {conf_file}')
+
+        # run the .jelloconf file as a normal module that can also use the data.
+        # The file name is used to tell its errors from errors in the query
+        jcnf = types.ModuleType('jcnf')
+        jcnf.__dict__.update(QUERY_HELPERS, _=_)
+        exec(compile(jelloconf, conf_file, mode='exec'), jcnf.__dict__)
+        jcnf_dict = {f: getattr(jcnf, f) for f in dir(jcnf) if not f.startswith('__')}
 
     warn_options = False
     warn_colors = False
@@ -952,8 +1090,8 @@ def _initialize_config_and_options(_, add_to_scope):
             'Unsetting all colors.'
         ])
 
-    # add any functions in initialization file to the scope
-    scope = {'_': _, 'os': os}
+    # names from the initialization file and add_to_scope replace the ones here
+    scope = {'_': _, **QUERY_HELPERS}
     scope.update(jcnf_dict)
     if add_to_scope is not None:
         scope.update(add_to_scope)
