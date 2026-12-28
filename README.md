@@ -63,7 +63,7 @@ or
 jello '_["foo"]' -f data.json
 ```
 
-A multi-line query can be indented as a whole, for example to line up with the shell script it is in.
+A multi-line query can be indented as a whole, for example to line up with the shell script it is in (see [Queries in Shell Scripts](#queries-in-shell-scripts)).
 
 > Note: Keys with the same name as a dict method must use bracket notation, e.g. `_.foo["get"]` instead of `_.foo.get`.
 
@@ -530,6 +530,23 @@ apachectl
 arp
 ...
 ```
+
+### Queries in Shell Scripts
+A multi-line query can be indented to line up with the script it is in. Given the `hosts.jsonl` file from [Streaming JSON Lines](#streaming-json-lines):
+```bash
+for status in up down; do
+    cat hosts.jsonl | STATUS="$status" jello -r '
+        status = os.environ["STATUS"]
+        names = [x.name for x in _ if x.status == status]
+        f"{status}: " + ", ".join(names)
+    '
+done
+
+up: web1, web2
+down: db1
+```
+
+> Note: This needs `jello` 2.2.0 or later. In earlier versions, the query must start at the beginning of the line.
 
 ### Expressions and Environment Variables
 ```bash

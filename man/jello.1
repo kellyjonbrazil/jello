@@ -27,7 +27,7 @@ In the query, `\fB_\fP` is the input data as a Python dict or list. Use dot
 notation or Python bracket notation to access keys.
 .PP
 A multi-line query can be indented as a whole, for example to line up with the
-shell script it is in.
+shell script it is in (see \fBQueries in Shell Scripts\fP).
 .PP
 The output is the value of the last line of the query. If the last line is
 an assignment, such as \fBx = 5\fP or \fBtotal += 1\fP, the output is the
@@ -499,6 +499,29 @@ arp
 \&...
 
 .fi
+.SS Queries in Shell Scripts
+.PP
+A multi-line query can be indented to line up with the script it is in. Given
+the hosts.jsonl file from \fBStreaming JSON Lines\fP:
+.IP
+.nf
+
+$ for status in up down; do
+    cat hosts.jsonl | STATUS=\[dq]$status\[dq] jello -r \[aq]
+        status = os.environ[\[dq]STATUS\[dq]]
+        names = [x.name for x in _ if x.status == status]
+        f\[dq]{status}: \[dq] + \[dq], \[dq].join(names)
+    \[aq]
+done
+up: web1, web2
+down: db1
+
+.fi
+.RS
+.PP
+Note: This needs jello 2.2.0 or later. In earlier versions, the query must
+start at the beginning of the line.
+.RE
 .SS Expressions and Environment Variables
 .IP
 .nf
