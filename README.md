@@ -11,7 +11,7 @@ Filter JSON and JSON Lines data with Python syntax
 
 `jello` is similar to `jq` in that it processes JSON and JSON Lines data except `jello` uses standard Python dict and list syntax.
 
-JSON or JSON Lines can be piped into `jello` via STDIN or loaded from files. JSON Lines are automatically slurped into a list of dictionaries. Once loaded, the data is available as a Python list or dictionary named `_`. Results can be output as JSON, JSON Lines, bash array lines, or a grep-able schema. Large or never-ending JSON Lines input can be processed one line at a time in [streaming mode](#streaming-json-lines) (`-S`).
+JSON or JSON Lines can be piped into `jello` via STDIN or loaded from files. JSON Lines, or several JSON values in a row, are automatically slurped into a list. Once loaded, the data is available as a Python list or dictionary named `_`. Results can be output as JSON, JSON Lines, bash array lines, or a grep-able schema. Large or never-ending JSON Lines input can be processed one line at a time in [streaming mode](#streaming-json-lines) (`-S`).
 
 For more information on the motivations for this project, see my [blog post](https://blog.kellybrazil.com/2020/03/25/jello-the-jq-alternative-for-pythonistas/).
 
@@ -537,6 +537,27 @@ echo '{"login_name": "joeuser"}' | jello 'os.getenv("LOGNAME") == _.login_name'
 
 true
 ```
+
+Environment variables are also a safe way to use shell variables in a query, since there is no quoting to get right. Set them in front of `jello`. Their values are always strings:
+```bash
+max=80
+echo '[{"disk":"sda","used":91},{"disk":"sdb","used":40}]' | \
+    MAX="$max" jello -c '[x.disk for x in _ if x.used > int(os.environ["MAX"])]'
+
+["sda"]
+```
+
+### Setting the Exit Code
+Use `exit()` to set the exit code of `jello`, for example to test a value in a shell script. Nothing is printed:
+```bash
+if echo '{"status":"up"}' | jello 'exit(0 if _.status == "up" else 1)'; then
+    echo "The server is up"
+fi
+
+The server is up
+```
+
+> Note: The exit code is also 1 if there is an error, e.g. if the input is not valid JSON. Use another number, such as `exit(3)`, to tell them apart.
 
 ### Using 3rd Party Modules
 You can import and use your favorite modules to manipulate the data. For example, using `glom`:

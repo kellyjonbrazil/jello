@@ -13,8 +13,8 @@ jello is similar to jq in that it processes JSON and JSON Lines data except
 jello uses standard Python dict and list syntax.
 .PP
 JSON or JSON Lines can be piped into jello via \fBSTDIN\fP or loaded from
-files. JSON Lines are automatically slurped into a list of dictionaries. Once
-loaded, the data is available as a Python list or dictionary named `\fB_\fP`.
+files. JSON Lines, or several JSON values in a row, are automatically slurped
+into a list. Once loaded, the data is available as a Python list or dictionary named `\fB_\fP`.
 Results can be output as JSON, JSON Lines, bash array lines, or a grep-able
 schema. Large or never-ending JSON Lines input can be processed one line at a
 time in streaming mode (\fB-S\fP).
@@ -508,6 +508,39 @@ $ echo \[aq]{\[dq]login_name\[dq]: \[dq]joeuser\[dq]}\[aq] | \e
 true
 
 .fi
+.PP
+Environment variables are also a safe way to use shell variables in a query,
+since there is no quoting to get right. Set them in front of jello. Their
+values are always strings:
+.IP
+.nf
+
+$ max=80
+$ echo \[aq][{\[dq]disk\[dq]:\[dq]sda\[dq],\[dq]used\[dq]:91},{\[dq]disk\[dq]:\[dq]sdb\[dq],\[dq]used\[dq]:40}]\[aq] | \e
+    MAX=\[dq]$max\[dq] jello -c \[aq]
+    [x.disk for x in _ if x.used > int(os.environ[\[dq]MAX\[dq]])]\[aq]
+[\[dq]sda\[dq]]
+
+.fi
+.SS Setting the Exit Code
+.PP
+Use \fBexit()\fP to set the exit code of jello, for example to test a value in
+a shell script. Nothing is printed:
+.IP
+.nf
+
+$ if echo \[aq]{\[dq]status\[dq]:\[dq]up\[dq]}\[aq] | \e
+    jello \[aq]exit(0 if _.status == \[dq]up\[dq] else 1)\[aq]; then
+    echo \[dq]The server is up\[dq]
+fi
+The server is up
+
+.fi
+.RS
+.PP
+Note: The exit code is also 1 if there is an error, e.g. if the input is not
+valid JSON. Use another number, such as \fBexit(3)\fP, to tell them apart.
+.RE
 .SS Using 3rd Party Modules
 .PP
 You can import and use your favorite modules to manipulate the data. For example, using \fBglom\fP:
