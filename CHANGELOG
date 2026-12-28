@@ -14,6 +14,8 @@ jello changelog
 - Fix `del _.items` silently deleting the key when its name is also a dict method. It is now an error that suggests `del _["items"]`, as assignment already does (by guobingke, #100)
 - Fix schema (`-s`) paths that returned the wrong value, or an error, for keys with characters that Python changes in names, e.g. an accented letter stored as two characters. These keys now use bracket notation (by guobingke, #103)
 - Fix nested iterators (e.g. a generator or `map()` inside a list or dict) losing their items when the output also contains NaN or Infinity, e.g. `[map(int, ["1", "2"]), float("inf")]` printed `[[],null]` (by guobingke, #105)
+- Fix `-l` removing blank lines (`null` values) and spaces at the end of the output, and with color also blank lines at the start. It now prints one line for every item, like `-S`
+- Fix some error messages that were wider than the terminal, e.g. when the input is not valid UTF-8 or a file is not found
 - Fix unknown short options (e.g. `-z`) being silently ignored. They are now an error, and so are `-f` and `-q` in a group of options (e.g. `-cf`), which were also ignored (by pawanriko, #98)
 - Fix errors in `.jelloconf.py`: they now show the line in that file. jello could crash with a traceback, or show a line of the query instead
 
