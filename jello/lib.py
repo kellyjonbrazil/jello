@@ -226,9 +226,10 @@ class Json(JelloTheme):
             class JelloStyle(Style):
                 styles = self.theme
 
-            lexer = JsonLexer()
+            # keep blank lines at the start and end: they are null values with -l
+            lexer = JsonLexer(stripnl=False, ensurenl=False)
             formatter = Terminal256Formatter(style=JelloStyle)
-            return highlight(data, lexer, formatter)[0:-1]
+            return highlight(data, lexer, formatter)
 
         else:
             return data
@@ -295,7 +296,8 @@ class Json(JelloTheme):
                         # raises TypeError for types JSON can't represent, instead of skipping them
                         flat_list += _dumps(entry, separators=separators) + '\n'
 
-                return flat_list.rstrip()
+                # only the last newline: _print() adds it again
+                return flat_list.removesuffix('\n')
 
         # naked single item return case
         elif data is None:

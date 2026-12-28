@@ -2,6 +2,7 @@
 
 import builtins
 import os
+import re
 import subprocess
 import sys
 import io
@@ -4101,6 +4102,32 @@ MyIterator()
                         jello.cli.main(data='{"ok": true}')
                 self.assertEqual(cm.exception.code, code)
                 self.assertEqual(out.getvalue(), '')
+
+    def test_lines_keep_whitespace_at_the_end(self):
+        """
+        Test that -l prints one line per item: blank lines (null values) and
+        spaces at the end are not removed
+        """
+        self.assertEqual('\n1\n\n\n', self._run(['-l'], '[null, 1, null, null]'))
+
+    def test_lines_raw_keep_whitespace_at_the_end(self):
+        self.assertEqual('\na\nb  \n', self._run(['-lr'], '["", "a", "b  "]'))
+
+    def test_lines_color_keep_blank_lines(self):
+        output = self._run(['-lC'], '[null, null, 1, null]')
+        self.assertEqual('\n\n1\n\n', re.sub('\x1b\\[[0-9;]*m', '', output))
+
+    def test_error_messages_wrapped(self):
+        """
+        Test that one-line error messages fit in the terminal. File names are
+        not split, so they can still be copied
+        """
+        name = '/nope/' + 'long-name-' * 8 + '.json'
+        with patch.dict(os.environ, {'COLUMNS': '80'}):
+            for args in (['-f', 'nope.json'], ['-q', 'nope.py'], ['--nope'], ['-f', name]):
+                with self.subTest(args=args):
+                    lines = self._run_error(args, None).splitlines()
+                    self.assertTrue(all(len(line) <= 80 or line.strip() == f"'{name}'" for line in lines), lines)
 
     def test_string_output_escaped(self):
         """

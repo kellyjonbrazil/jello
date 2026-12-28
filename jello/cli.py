@@ -122,8 +122,15 @@ def print_help():
 
 
 def print_error(message):
-    """print error messages to STDERR and quit with error code"""
-    print(message, file=sys.stderr)
+    """
+    print error messages to STDERR and quit with error code. Wraps text based
+    on the terminal width. File names and other long words are not split.
+    """
+    wrapper = TextWrapper(width=max(shutil.get_terminal_size().columns, 20),
+                          subsequent_indent=' ' * 8,
+                          break_long_words=False,
+                          break_on_hyphens=False)
+    print(wrapper.fill(message), file=sys.stderr)
     sys.exit(1)
 
 
@@ -355,7 +362,7 @@ def main(data=None, query='_'):
         stdin = None
 
     if not opts.empty and data is None and not stdin and not data_files:
-        print_error('jello:  Missing JSON or JSON Lines data via STDIN or file via -f option.\n')
+        print_error('jello:  Missing JSON or JSON Lines data via STDIN or file via -f option.')
 
     # read all the file sources
     input_context_manager = contextlib.nullcontext()
