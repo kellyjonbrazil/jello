@@ -102,7 +102,8 @@ Values that JSON has no type for are converted when they are printed:
 | `ChainMap` and other mappings, dataclasses | Object |
 | Dates and times | ISO 8601 string |
 | `timedelta` | Total seconds |
-| `Decimal`, `Fraction` | Number |
+| `Decimal`, `Fraction`, numpy integers and floats | Number |
+| numpy booleans | Boolean |
 | `bytes` (UTF-8 text), `complex`, `UUID`, `Path`, IP addresses | String |
 | `Enum` | Its value |
 | NaN, Infinity | `null` |
