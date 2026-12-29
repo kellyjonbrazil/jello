@@ -376,6 +376,16 @@ def _json_default(obj):
     if 'fractions' in modules and isinstance(obj, modules['fractions'].Fraction):
         return obj.numerator if obj.denominator == 1 else float(obj)
 
+    if 'numpy' in modules:
+        numpy = modules['numpy']
+        if isinstance(obj, numpy.bool_):
+            return bool(obj)
+        # timedelta64 is a numpy integer, but as a number it would lose its unit
+        if isinstance(obj, numpy.integer) and not isinstance(obj, numpy.timedelta64):
+            return int(obj)
+        if isinstance(obj, numpy.floating):    # float64 is also a Python float
+            return float(obj)
+
     if 'enum' in modules and isinstance(obj, modules['enum'].Enum):
         return obj.value
 

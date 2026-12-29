@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import types
 import io
 import contextlib
 import copy
@@ -4376,6 +4377,34 @@ MyIterator()
         query = ('from decimal import Decimal\nfrom fractions import Fraction\n'
                  '[Decimal("1.10"), Decimal("3"), Decimal("NaN"), Fraction(1, 4), Fraction(4, 2), 1+2j]')
         self.assertEqual('[1.1,3,null,0.25,2,"(1+2j)"]\n', self._run(['-c', query], '{}'))
+
+    def test_output_numpy_scalars(self):
+        """
+        Test numpy scalars as JSON numbers and booleans, with a stand-in for
+        numpy, which is not a requirement. As in numpy, timedelta64 is an
+        integer type: it is not converted, since it would lose its unit
+        """
+        numpy = types.ModuleType('numpy')
+        exec('class _Scalar:\n'
+             '    def __init__(self, value): self.value = value\n'
+             '    def __repr__(self): return f"np.{type(self).__name__}({self.value})"\n'
+             'class bool_(_Scalar):\n    def __bool__(self): return self.value\n'
+             'class integer(_Scalar):\n    def __int__(self): return self.value\n'
+             'class floating(_Scalar):\n    def __float__(self): return self.value\n'
+             'class timedelta64(integer): pass\n', numpy.__dict__)
+        values = ('[np.integer(3), np.floating(0.5), np.floating(float("nan")), np.bool_(True), '
+                  'np.bool_(False), np.timedelta64(5)]')
+        tests = (
+            (['-c'], values, '[3,0.5,null,true,false,"np.timedelta64(5)"]\n'),
+            (['-l'], 'np.integer(3)', '3\n'),
+            (['-r'], 'np.bool_(False)', 'false\n'),
+            (['-s'], 'np.integer(3)', '_ = 3;\n'),
+        )
+        with patch.dict(sys.modules, numpy=numpy):
+            for args, query, expected in tests:
+                with self.subTest(args=args):
+                    self._reset_opts()
+                    self.assertEqual(expected, self._run([*args, f'import numpy as np\n{query}'], '{}'))
 
     def test_output_bytes(self):
         self.assertEqual('["ab","cd"]\n', self._run(['-c', '[b"ab", bytearray(b"cd")]'], '{}'))
