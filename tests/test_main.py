@@ -4843,6 +4843,11 @@ MyIterator()
                 self._reset_opts()
                 self.assertEqual(expected, self._run(args, '{"a": [], "b": [""], "c": [null]}'))
 
+    def test_l_scalar_with_custom_eq(self):
+        # numpy.float64 is a float whose == does not return a plain bool for a list
+        query = 'class F(float):\n    __eq__ = lambda s, o: 1/0\nF(1)'
+        self.assertEqual('1.0\n', self._run(['-l', query], '{}'))
+
     def test_add_to_scope(self):
         self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
 
