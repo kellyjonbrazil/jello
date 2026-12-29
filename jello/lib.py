@@ -518,8 +518,10 @@ def _format_single_response(response):
 
     else:
         # -l prints one line per item, so an empty list prints nothing, not a blank line
-        if opts.lines and _native(response) in ([], ()):
-            return
+        if opts.lines:
+            native = _native(response)
+            if isinstance(native, (list, tuple)) and not native:
+                return
 
         json_out = Json()
         output = json_out.create_json(response)
