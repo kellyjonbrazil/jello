@@ -4837,6 +4837,12 @@ MyIterator()
                     err.getvalue())
         self.assertEqual('1\n', self._run(['-rl', '_.a'], '{"a": 1}\n'))
 
+    def test_l_empty_list_prints_nothing(self):
+        for args, expected in ((['-l', '_.a'], ''), (['-rl', '_.b'], '\n'), (['-nl', '_.c'], 'null\n')):
+            with self.subTest(args=args):
+                self._reset_opts()
+                self.assertEqual(expected, self._run(args, '{"a": [], "b": [""], "c": [null]}'))
+
     def test_add_to_scope(self):
         self.assertEqual(42, jello.lib.pyquery({'a': 1}, 'EXTRA', add_to_scope={'EXTRA': 42}))
 
