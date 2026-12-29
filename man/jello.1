@@ -202,7 +202,7 @@ $ echo \[aq]{\[dq]foo\[dq]:\[dq]bar\[dq],\[dq]baz\[dq]:[1,2,3]}\[aq] | jello -s
 Use the \fB-l\fP option to print each item of an array on its own line, so the
 result can be assigned to a bash array. Add \fB-r\fP to remove the quotation
 marks around strings. null values are printed as blank lines unless you use the
-\fB-n\fP option.
+\fB-n\fP option. An empty array prints nothing, so the bash array is empty too.
 .PP
 Bash array (Bash 4+):
 .IP

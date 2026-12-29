@@ -161,7 +161,7 @@ _.baz[2] = 3;
 
 ### Assigning Results to a Bash Array
 
-Use the `-l` option to print each item of an array on its own line, so the result can be assigned to a bash array. Add `-r` to remove the quotation marks around strings. `null` values are printed as blank lines unless you use the `-n` option.
+Use the `-l` option to print each item of an array on its own line, so the result can be assigned to a bash array. Add `-r` to remove the quotation marks around strings. `null` values are printed as blank lines unless you use the `-n` option. An empty array prints nothing, so the bash array is empty too.
 
 Bash array (Bash 4+):
 ```bash
