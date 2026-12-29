@@ -517,6 +517,10 @@ def _format_single_response(response):
             output = schema.color_output(output)
 
     else:
+        # -l prints one line per item, so an empty list prints nothing, not a blank line
+        if opts.lines and _native(response) in ([], ()):
+            return
+
         json_out = Json()
         output = json_out.create_json(response)
 
