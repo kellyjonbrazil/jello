@@ -3,6 +3,7 @@ jello changelog
 20261229 v2.2.1
 - Fix `-l` printing a blank line for an empty list, which looked the same as a list with one empty string, e.g. `[]` and `[""]` with `-rl`. It now prints nothing, like `-S` (by dsadawq3, #110)
 - Print numpy integers, booleans, and floats of any size as JSON numbers and booleans, e.g. `pd.Series([1, 2]).sum()` prints `3`. All but 64-bit floats printed as text, e.g. `"np.int64(3)"`
+- Fix type annotations (e.g. `total: int = 0`) failing with "SyntaxError: annotated name 'total' can't be global" in queries that use `yield` or `return` (by MumuTW, #115)
 
 20261227 v2.2.0
 - Add a long name for every option, e.g. `--compact` for `-c`. `--query-file=<file>` and `--file=<file>` also work, and `--file=` can be repeated and followed by other options. An unknown long option is now an error instead of printing the help text
