@@ -834,12 +834,16 @@ def _needs_function(body):
                for node in _top_level_nodes(body))
 
 
-def _assigned_names(body):
-    """Names the query binds in its own scope (assignments, imports, defs, ...)."""
+def _prepare_query_globals(body):
+    """Prepare annotated assignments and collect the names the query wrapper declares global."""
     names = set()
     for node in _top_level_nodes(body):
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
             names.add(node.id)
+        elif isinstance(node, ast.AnnAssign) and node.simple:
+            # Python rejects 'x: int' after 'global x'. Use the AST for '(x): int'
+            # so the assignment can still read a global, e.g. '_: int = sum(_)'.
+            node.simple = 0
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(node.name)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -963,7 +967,7 @@ def _compile_query(query):
                     if isinstance(node, ast.ImportFrom) and any(alias.name == '*' for alias in node.names)]
     body = [node for node in body if node not in star_imports]
 
-    names = _assigned_names(body)
+    names = _prepare_query_globals(body)
     if names:
         global_stmt = ast.Global(names=names)
         ast.copy_location(global_stmt, body[0])

@@ -106,6 +106,14 @@ class MyTests(unittest.TestCase):
 
     # ------------ Tests ------------
 
+    def test_annotated_assignment_with_yield(self):
+        query = 'total: int = 0\nfor amount in _:\n    total += amount\n    yield total'
+        self.assertEqual([2, 5], list(jello.cli.pyquery([2, 3], query)))
+
+    def test_annotated_reassignment_with_return(self):
+        query = '_: int = sum(_)\nreturn _'
+        self.assertEqual(5, jello.cli.pyquery([2, 3], query))
+
     def test_KeyError(self):
         """
         Test _.foo.nonexistent_key (KeyError)
